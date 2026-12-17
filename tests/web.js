@@ -33,6 +33,7 @@ async function open(o) {
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await page.goto(url);
   await page.waitForFunction(() => window.__calc && document.querySelector('.calc.ready'));
+  if (!o.splash) await page.evaluate(() => window.__splash && window.__splash.skip());   // заставку проверяет tests/splash.js
   const api = {
     page, errs, url,
     keys: (s) => page.evaluate((x) => window.__calc.keys(x), s),

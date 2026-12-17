@@ -25,7 +25,11 @@ const server = http.createServer((req, res) => {
 
 let fails = 0;
 const ok = (cond, what) => { console.log((cond ? '  ✓ ' : '  ✗ ') + what); if (!cond) fails++; };
-const ready = (page) => page.waitForFunction(() => window.__calc && document.querySelector('.calc.ready'), null, { timeout: 10000 });
+// калькулятор готов; заставку убираем сразу (её саму проверяет tests/splash.js)
+const ready = async (page) => {
+  await page.waitForFunction(() => window.__calc && document.querySelector('.calc.ready'), null, { timeout: 10000 });
+  await page.evaluate(() => window.__splash && window.__splash.skip());
+};
 const lastAnswer = (page) => page.evaluate(() => { const h = window.__calc.UI.apps.run.hist; const e = h[h.length - 1]; return e && e.val ? e.val.v : null; });
 
 // [имя, ширина, высота, наименьшая высота обычной клавиши, наименьшая высота клавиш F1–F6]
