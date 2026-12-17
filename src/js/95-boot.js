@@ -182,6 +182,8 @@ function swStart() {
 
 // ---------- запуск ----------
 function boot() {
+  splashStart();
+  splashHide();
   buildKeys();
   lcd.init($('#lcd'));
   const st = loadState();
@@ -199,7 +201,7 @@ function boot() {
 
   if (UPD_ON) {
     const was = updGet();
-    if (was && was.to === BUILD) { updPut(null); setTimeout(() => toast('Updated'), 500); }
+    if (was && was.to === BUILD) { updPut(null); afterSplash(() => setTimeout(() => toast('Updated'), 300)); }
     // убираем ?v=… из адреса после обновления
     if (/[?&]v=/.test(location.search) && history.replaceState) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* не страшно */ } }
     setTimeout(() => updCheck(true), 1500);

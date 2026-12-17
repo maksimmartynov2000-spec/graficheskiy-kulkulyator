@@ -28,6 +28,16 @@
 </style>
 </head>
 <body>
+<!-- Заставка: видна сразу, ещё до скрипта. Сцену раскладывает и анимирует splashRun(), убирает splashHide() (94-splash.js) —
+     не раньше 10 секунд и после загрузки. -->
+<div id="splash" role="img" aria-label="Graphing Calculator — loading">
+  <div class="sp-in">
+    <svg class="sp-ex" id="spEx" viewBox="0 0 340 404" aria-hidden="true"></svg>
+    <div class="sp-title" id="spTitle">Graphing Calculator</div>
+    <div class="sp-sub" id="spSub">Graph · Table · Solve</div>
+    <div class="sp-bar" aria-hidden="true"><i></i></div>
+  </div>
+</div>
 <div id="app">
   <div class="calc" id="calc">
     <div class="left">
