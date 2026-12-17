@@ -58,6 +58,19 @@ const SIZES = [['iphone15', 393, 852], ['ipad11', 834, 1194], ['iphone15-land', 
     }
   }
 
+  // ни один знак не виден заранее: в начале сцены видно не больше одного-двух знаков первой строки, в конце — все
+  for (let n = 1; n <= 6; n++) {
+    const { ctx, page } = await page0({ w: 393, h: 852, q: '?scene=' + n });
+    await page.waitForFunction(() => document.getElementById('spEx').childNodes.length > 3);
+    const vis = () => page.evaluate(() => [...document.querySelectorAll('#spEx > g > text')].map((t) => +getComputedStyle(t).opacity));
+    const early = await vis();
+    ok(early.length > 4 && early.filter((o) => o > 0.3).length <= 2, `сцена ${n}: в начале знаки ещё скрыты (видно ${early.filter((o) => o > 0.3).length})`);
+    await page.waitForTimeout(Math.max(0, 9300 - (await page.evaluate(() => performance.now()))));
+    const late = await vis();
+    ok(late.every((o) => o > 0.99), `сцена ${n}: к концу видны все знаки`);
+    await ctx.close();
+  }
+
   // время: при обычной анимации держится 10 секунд, потом исчезает; сцена не повторяется два раза подряд
   {
     const { ctx, page, errs } = await page0({ w: 393, h: 852 });

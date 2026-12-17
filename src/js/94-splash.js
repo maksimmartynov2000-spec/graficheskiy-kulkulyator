@@ -23,7 +23,7 @@ const SPLASH_SCENES = [
     arrows: [[[2, 6, 'b'], ['g', 2, 4], 34, 'c1', 1.7, 0.8], [[2, 3, 'b'], ['g', -1, 1], 40, 'c2', 2.7, 0.8]],
     graph: { x: [-3, 3], y: [-1, 5], items: [
       { t: 'pt', x: 2, y: 4, cls: 'c1', at: 2.5 }, { t: 'pt', x: -1, y: 1, cls: 'c2', at: 3.5 },
-      { t: 'pt', x: -2, y: 4, at: 3.6 }, { t: 'pt', x: 0, y: 0, at: 3.7 }, { t: 'pt', x: 1, y: 1, at: 3.8 },
+      { t: 'pt', x: 0, y: 0, at: 3.7 },
       { t: 'fn', f: (x) => x * x, at: 3.9, dur: 0.9 }] } },
   { name: 'lines', // две прямые и точка пересечения
     rows: ['2/c1 x/c1 +/c1 1/c1 = −/c2 x/c2 +/c2 4/c2', '3 x = 3', 'x = 1'],
@@ -33,20 +33,21 @@ const SPLASH_SCENES = [
       { t: 'fn', f: (x) => 2 * x + 1, cls: 'c1', at: 1.1, dur: 0.8 }, { t: 'fn', f: (x) => 4 - x, cls: 'c2', at: 2.0, dur: 0.8 },
       { t: 'pt', x: 1, y: 3, at: 3.9, label: '(1, 3)', dx: 10, dy: -8 }] } },
   { name: 'roots', // корни квадратного уравнения на оси
-    rows: ['x ² − x − 6 = 0', '(/c1 x/c1 −/c1 3/c1 )/c1 (/c2 x/c2 +/c2 2/c2 )/c2 = 0', 'x = 3/c1 , −2/c2'],
-    steps: [[0, 0, 6, 0], [1, 0, 11, 1.7], [2, 0, 2, 2.7], [2, 3, 4, 3.2]],
-    arrows: [[[2, 2, 'b'], ['g', 3, 0], 30, 'c1', 2.9, 0.8], [[2, 4, 'b'], ['g', -2, 0], 30, 'c2', 3.4, 0.8]],
+    // корни в ответе — слева направо, как на оси: стрелки не перекрещиваются
+    rows: ['x ² − x − 6 = 0', '(/c2 x/c2 +/c2 2/c2 )/c2 (/c1 x/c1 −/c1 3/c1 )/c1 = 0', 'x = −2/c2 , 3/c1'],
+    steps: [[0, 0, 7, 0], [1, 0, 12, 1.7], [2, 0, 2, 2.7], [2, 3, 4, 3.2]],
+    arrows: [[[2, 2, 'b'], ['g', -2, 0], 30, 'c2', 2.9, 0.8], [[2, 4, 'b'], ['g', 3, 0], 30, 'c1', 3.4, 0.8]],
     graph: { x: [-4, 5], y: [-7, 3], items: [
       { t: 'fn', f: (x) => x * x - x - 6, at: 0.6, dur: 1.0 },
-      { t: 'pt', x: 3, y: 0, cls: 'c1', at: 3.7 }, { t: 'pt', x: -2, y: 0, cls: 'c2', at: 4.2 }] } },
+      { t: 'pt', x: -2, y: 0, cls: 'c2', at: 3.7 }, { t: 'pt', x: 3, y: 0, cls: 'c1', at: 4.2 }] } },
   { name: 'vertex', // вершина параболы
     rows: ['y = ( x − 2/c1 ) ² − 1/c2', 'vertex ( 2/c1 , −1/c2 )'],
     steps: [[0, 0, 7, 0], [1, 0, 2, 1.5], [1, 3, 3, 2.3], [1, 4, 5, 3.1]],
     arrows: [[[0, 4, 'b'], [1, 2, 't'], 18, 'c1', 1.5, 0.8], [[0, 7, 'b'], [1, 4, 't'], 18, 'c2', 2.3, 0.8]],
     graph: { x: [-1, 5], y: [-2, 4], items: [
+      { t: 'fn', f: (x) => (x - 2) * (x - 2) - 1, at: 0.7, dur: 1.0 },
       { t: 'poly', pts: [[2, 0], [2, -1]], cls: 'c1', at: 3.3, dur: 0.4 }, { t: 'poly', pts: [[0, -1], [2, -1]], cls: 'c2', at: 3.6, dur: 0.4 },
-      { t: 'pt', x: 2, y: -1, at: 4.0, label: '(2, −1)', dx: 10, dy: 16 },
-      { t: 'fn', f: (x) => (x - 2) * (x - 2) - 1, at: 4.0, dur: 0.8 }] } },
+      { t: 'pt', x: 2, y: -1, at: 4.0, label: '(2, −1)', dx: 10, dy: 16 }] } },
   { name: 'slope', // y = 2x + 1: наклон и пересечение с осью y
     rows: ['y = 2/c1 x + 1/c2', 'gradient = 2/c1', 'y-intercept = 1/c2'],
     steps: [[0, 0, 4, 0], [1, 0, 2, 0.7], [2, 0, 2, 1.4]],
@@ -59,10 +60,10 @@ const SPLASH_SCENES = [
     rows: ['x ² = x + 2', 'x ² − x − 2 = 0', 'x = −1/c1 , 2/c2'],
     steps: [[0, 0, 4, 0], [1, 0, 6, 1.6], [2, 0, 2, 2.4], [2, 3, 4, 2.9]],
     arrows: [[[2, 2, 'b'], ['g', -1, 1], 34, 'c1', 3.0, 0.8], [[2, 4, 'b'], ['g', 2, 4], 34, 'c2', 3.5, 0.8]],
-    graph: { x: [-3, 3], y: [-1, 5], items: [
+    graph: { x: [-3, 3.6], y: [-1, 5], items: [
       { t: 'fn', f: (x) => x * x, at: 0.5, dur: 0.8 }, { t: 'fn', f: (x) => x + 2, at: 1.0, dur: 0.6 },
       { t: 'pt', x: -1, y: 1, cls: 'c1', at: 3.8, label: '(−1, 1)', dx: -12, dy: -10, anchor: 'end' },
-      { t: 'pt', x: 2, y: 4, cls: 'c2', at: 4.3, label: '(2, 4)', dx: -10, dy: 2, anchor: 'end' }] } }
+      { t: 'pt', x: 2, y: 4, cls: 'c2', at: 4.3, label: '(2, 4)', dx: 8, dy: 22 }] } }
 ];
 
 function splashPick() {
@@ -236,7 +237,16 @@ function splashRun() {
       el.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: T(it.at), easing: 'cubic-bezier(.3,1.5,.6,1)', fill: 'both' });
     } else draw(el, T(it.at), T(it.dur));
   }
-  for (const [ri, i, j, at] of sc.steps) fade(rows[ri].toks.slice(i, j + 1).map((o) => o.el), at, 6);
+  // каждый знак появляется в свой шаг; знак, который в шагах не назван, — вместе с ближайшим шагом слева в той же строке
+  // (до своего шага ни один знак не виден)
+  rows.forEach((r, ri) => {
+    const own = sc.steps.filter((st) => st[0] === ri).sort((p, q) => p[1] - q[1]);
+    r.toks.forEach((o, ti) => {
+      const st = own.find((q) => ti >= q[1] && ti <= q[2]) || own.filter((q) => q[1] <= ti).pop() || own[0] || [ri, 0, 0, ri * 1.2];
+      o.el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 600, delay: T(st[3] + (ti - st[1]) * 0.07), easing: 'ease-out', fill: 'both' });
+    });
+  });
   fade([title], 4.9); fade([sub], 5.2);
 }
 
