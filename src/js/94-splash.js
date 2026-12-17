@@ -20,50 +20,51 @@ const SPLASH_SCENES = [
   { name: 'points', // y = x² по точкам из таблицы
     rows: ['y = x ²', '#x | −2 −1/c2 0 1 2/c1', '#y | 4 1/c2 0 1 4/c1'],
     steps: [[0, 0, 2, 0], [1, 0, 6, 0.5], [2, 0, 6, 1.0]],
-    arrows: [[[2, 6, 'b'], ['g', 2, 4], 34, 'c1', 1.7, 0.8], [[2, 3, 'b'], ['g', -1, 1], 40, 'c2', 2.7, 0.8]],
-    graph: { x: [-3, 3], y: [-1, 5], items: [
-      { t: 'pt', x: 2, y: 4, cls: 'c1', at: 2.5 }, { t: 'pt', x: -1, y: 1, cls: 'c2', at: 3.5 },
-      { t: 'pt', x: 0, y: 0, at: 3.7 },
-      { t: 'fn', f: (x) => x * x, at: 3.9, dur: 0.9 }] } },
+    arrows: [],
+    graph: { x: [-3, 3.4], y: [-1, 5], items: [
+      { t: 'pt', x: 2, y: 4, cls: 'c1', at: 2.2, src: [[1, 6], [2, 6]], label: '(2, 4)', dx: -12, dy: 8, anchor: 'end' },
+      { t: 'pt', x: -1, y: 1, cls: 'c2', at: 3.0, src: [[1, 3], [2, 3]], label: '(−1, 1)', dx: -10, dy: -8, anchor: 'end' },
+      { t: 'fn', f: (x) => x * x, at: 3.8, dur: 1.0 }] } },
   { name: 'lines', // две прямые и точка пересечения
     rows: ['2/c1 x/c1 +/c1 1/c1 = −/c2 x/c2 +/c2 4/c2', '3 x = 3', 'x = 1'],
     steps: [[0, 0, 8, 0], [1, 0, 3, 2.6], [2, 0, 2, 3.3]],
-    arrows: [[[0, 0, 'l'], ['g', -0.75, -0.5], 30, 'c1', 0.6, 0.9], [[0, 8, 'r'], ['g', 3.25, 0.75], 30, 'c2', 1.5, 0.9]],
+    arrows: [],
     graph: { x: [-2, 4], y: [-1, 6], items: [
-      { t: 'fn', f: (x) => 2 * x + 1, cls: 'c1', at: 1.1, dur: 0.8 }, { t: 'fn', f: (x) => 4 - x, cls: 'c2', at: 2.0, dur: 0.8 },
-      { t: 'pt', x: 1, y: 3, at: 3.9, label: '(1, 3)', dx: 10, dy: -8 }] } },
+      { t: 'fn', f: (x) => 2 * x + 1, cls: 'c1', at: 0.9, dur: 0.8, src: [[0, 0, 3]] },
+      { t: 'fn', f: (x) => 4 - x, cls: 'c2', at: 1.8, dur: 0.8, src: [[0, 5, 8]] },
+      { t: 'pt', x: 1, y: 3, at: 3.8, src: [[2, 2]], label: '(1, 3)', dx: 12, dy: -10 }] } },
   { name: 'roots', // корни квадратного уравнения на оси
-    // корни в ответе — слева направо, как на оси: стрелки не перекрещиваются
     rows: ['x ² − x − 6 = 0', '(/c2 x/c2 +/c2 2/c2 )/c2 (/c1 x/c1 −/c1 3/c1 )/c1 = 0', 'x = −2/c2 , 3/c1'],
     steps: [[0, 0, 7, 0], [1, 0, 12, 1.7], [2, 0, 2, 2.7], [2, 3, 4, 3.2]],
-    arrows: [[[2, 2, 'b'], ['g', -2, 0], 30, 'c2', 2.9, 0.8], [[2, 4, 'b'], ['g', 3, 0], 30, 'c1', 3.4, 0.8]],
+    arrows: [],
     graph: { x: [-4, 5], y: [-7, 3], items: [
       { t: 'fn', f: (x) => x * x - x - 6, at: 0.6, dur: 1.0 },
-      { t: 'pt', x: -2, y: 0, cls: 'c2', at: 3.7 }, { t: 'pt', x: 3, y: 0, cls: 'c1', at: 4.2 }] } },
-  { name: 'vertex', // вершина параболы
+      { t: 'pt', x: -2, y: 0, cls: 'c2', at: 3.0, src: [[1, 0, 4], [2, 2]], label: '−2', dx: -8, dy: -12, anchor: 'end' },
+      { t: 'pt', x: 3, y: 0, cls: 'c1', at: 3.5, src: [[1, 5, 9], [2, 4]], label: '3', dx: 9, dy: -12 }] } },
+  { name: 'vertex', // вершина параболы: две короткие стрелки между строками
     rows: ['y = ( x − 2/c1 ) ² − 1/c2', 'vertex ( 2/c1 , −1/c2 )'],
     steps: [[0, 0, 7, 0], [1, 0, 2, 1.5], [1, 3, 3, 2.3], [1, 4, 5, 3.1]],
     arrows: [[[0, 4, 'b'], [1, 2, 't'], 18, 'c1', 1.5, 0.8], [[0, 7, 'b'], [1, 4, 't'], 18, 'c2', 2.3, 0.8]],
     graph: { x: [-1, 5], y: [-2, 4], items: [
       { t: 'fn', f: (x) => (x - 2) * (x - 2) - 1, at: 0.7, dur: 1.0 },
       { t: 'poly', pts: [[2, 0], [2, -1]], cls: 'c1', at: 3.3, dur: 0.4 }, { t: 'poly', pts: [[0, -1], [2, -1]], cls: 'c2', at: 3.6, dur: 0.4 },
-      { t: 'pt', x: 2, y: -1, at: 4.0, label: '(2, −1)', dx: 10, dy: 16 }] } },
+      { t: 'pt', x: 2, y: -1, at: 4.0, src: [[1, 1, 5]], label: '(2, −1)', dx: 12, dy: 20 }] } },
   { name: 'slope', // y = 2x + 1: наклон и пересечение с осью y
     rows: ['y = 2/c1 x + 1/c2', 'gradient = 2/c1', 'y-intercept = 1/c2'],
     steps: [[0, 0, 4, 0], [1, 0, 2, 0.7], [2, 0, 2, 1.4]],
-    arrows: [[[2, 2, 'b'], ['g', 0, 1], 30, 'c2', 1.9, 0.8], [[1, 2, 'r'], ['g', 1.1, 2], 34, 'c1', 2.8, 0.9]],
+    arrows: [],
     graph: { x: [-2, 3], y: [-2, 5], items: [
-      { t: 'pt', x: 0, y: 1, cls: 'c2', at: 2.7 },
-      { t: 'poly', pts: [[0, 1], [1, 1], [1, 3]], cls: 'c1', at: 3.4, dur: 0.6 },
-      { t: 'fn', f: (x) => 2 * x + 1, at: 4.0, dur: 0.8 }] } },
+      { t: 'pt', x: 0, y: 1, cls: 'c2', at: 2.2, src: [[0, 4], [2, 2]] },
+      { t: 'poly', pts: [[0, 1], [1, 1], [1, 3]], cls: 'c1', at: 3.0, dur: 0.7, src: [[0, 2], [1, 2]] },
+      { t: 'fn', f: (x) => 2 * x + 1, at: 3.9, dur: 0.9 }] } },
   { name: 'meet', // парабола и прямая
     rows: ['x ² = x + 2', 'x ² − x − 2 = 0', 'x = −1/c1 , 2/c2'],
     steps: [[0, 0, 4, 0], [1, 0, 6, 1.6], [2, 0, 2, 2.4], [2, 3, 4, 2.9]],
-    arrows: [[[2, 2, 'b'], ['g', -1, 1], 34, 'c1', 3.0, 0.8], [[2, 4, 'b'], ['g', 2, 4], 34, 'c2', 3.5, 0.8]],
+    arrows: [],
     graph: { x: [-3, 3.6], y: [-1, 5], items: [
       { t: 'fn', f: (x) => x * x, at: 0.5, dur: 0.8 }, { t: 'fn', f: (x) => x + 2, at: 1.0, dur: 0.6 },
-      { t: 'pt', x: -1, y: 1, cls: 'c1', at: 3.8, label: '(−1, 1)', dx: -12, dy: -10, anchor: 'end' },
-      { t: 'pt', x: 2, y: 4, cls: 'c2', at: 4.3, label: '(2, 4)', dx: 8, dy: 22 }] } }
+      { t: 'pt', x: -1, y: 1, cls: 'c1', at: 3.4, src: [[2, 2]], label: '(−1, 1)', dx: -12, dy: -10, anchor: 'end' },
+      { t: 'pt', x: 2, y: 4, cls: 'c2', at: 4.0, src: [[2, 4]], label: '(2, 4)', dx: -12, dy: -4, anchor: 'end' }] } }
 ];
 
 function splashPick() {
@@ -231,6 +232,16 @@ function splashRun() {
     el.animate([{ strokeDashoffset: L, opacity: 1 }, { strokeDashoffset: 0, opacity: 1 }], { duration: dur, delay: at, easing: ease || 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' });
   };
   for (const a of arrows) { draw(a.line, T(a.at), T(a.dur)); draw(a.head, T(a.at + a.dur), 300, 'ease-out'); }
+  // связь цветом вместо длинных стрелок: когда на графике появляется точка или линия,
+  // знаки решения, из которых она получилась, коротко увеличиваются
+  for (const { it } of items) {
+    for (const [ri, i, j] of it.src || []) {
+      for (const o of rows[ri].toks.slice(i, (j === undefined ? i : j) + 1)) {
+        o.el.animate([{ transform: 'none' }, { transform: 'scale(1.22)', offset: 0.35 }, { transform: 'none' }],
+          { duration: 900, delay: T(it.at) - 150, easing: 'ease-in-out', composite: 'replace' });
+      }
+    }
+  }
   for (const { it, el } of items) {
     if (it.t === 'pt') {
       el.style.transformOrigin = `${f1(X(it.x))}px ${f1(Y(it.y))}px`;
@@ -275,6 +286,13 @@ function splashHide() {
     splashWaiters.splice(0).forEach((fn) => fn());
   };
   Promise.all([loaded, fonts, icon, minTime]).then(() => splashFinish(), () => splashFinish());
+  // пропуск: после загрузки и не раньше 5-й секунды внизу появляется «Tap to start»; до этого касание ничего не делает
+  const five = new Promise((r) => setTimeout(r, Math.max(0, 5000 - performance.now())));
+  Promise.all([loaded, fonts, icon, five]).then(() => {
+    if (splashGone || !el) return;
+    el.classList.add('tap');
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); splashFinish(); }, { once: true });
+  }, () => {});
   setTimeout(() => splashFinish(), 15000); // что бы ни случилось, заставка не останется навсегда
 }
 // для проверок: tests и tools/check.js убирают заставку сразу

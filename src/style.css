@@ -291,13 +291,20 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #splash { --sp-a1: #e3a94b; --sp-a2: #7fb0f0; } }
   :root[data-theme="dark"] #splash { --sp-a1: #e3a94b; --sp-a2: #7fb0f0; }
   #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
+  .sp-tap {
+    position: absolute; left: 0; right: 0; bottom: calc(26px + env(safe-area-inset-bottom));
+    text-align: center; font-size: 15px; font-weight: 600; letter-spacing: .03em; color: var(--muted);
+    opacity: 0; transition: opacity .8s ease; pointer-events: none;
+  }
+  #splash.tap { cursor: pointer; }
+  #splash.tap .sp-tap { opacity: 1; }
   .sp-in {
     display: flex; flex-direction: column; align-items: center; gap: 4px;
-    width: min(360px, 90vw); width: min(360px, 90vw, calc((100vh - 140px) * .84)); width: min(360px, 90vw, calc((100dvh - 140px) * .84));
+    width: min(430px, 94vw); width: min(430px, 94vw, calc((100vh - 150px) * .82)); width: min(430px, 94vw, calc((100dvh - 150px) * .82));
     min-width: 200px;
   }
-  @media (min-width: 700px) and (min-height: 760px) { .sp-in { width: 440px; } .sp-title { font-size: 36px; } .sp-sub { font-size: 18px; } }
-  @media (min-width: 760px) and (min-height: 1000px) { .sp-in { width: 520px; } .sp-title { font-size: 40px; } .sp-sub { font-size: 19px; } }
+  @media (min-width: 700px) and (min-height: 760px) { .sp-in { width: 500px; } .sp-title { font-size: 36px; } .sp-sub { font-size: 18px; } }
+  @media (min-width: 760px) and (min-height: 1000px) { .sp-in { width: 600px; } .sp-title { font-size: 40px; } .sp-sub { font-size: 19px; } }
   .sp-ex { width: 100%; height: auto; overflow: visible; }
   /* телефон боком: сцена слева, название и полоса справа */
   @media (orientation: landscape) and (max-height: 560px) {
@@ -324,12 +331,13 @@
   .sp-ex .sp-pt { fill: #1f2329; }
   .sp-ex .sp-pt.c1 { fill: #c9861f; }
   .sp-ex .sp-pt.c2 { fill: #2f6db5; }
-  .sp-ex .sp-pt text { font-size: 17px; font-weight: 700; fill: inherit; }
+  .sp-ex .sp-pt text { font-size: 22px; font-weight: 700; fill: inherit; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+  .sp-ex text { transform-box: fill-box; transform-origin: center; }
   .sp-ex .sp-arrow { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .sp-ex .sp-arrow.c1 { stroke: var(--sp-a1); }
   .sp-ex .sp-arrow.c2 { stroke: var(--sp-a2); }
   .sp-title { font-size: 30px; font-weight: 700; line-height: 1.15; color: var(--accent); margin-top: 10px; opacity: 0; text-align: center; }
-  .sp-sub { font-size: 16px; font-weight: 500; letter-spacing: .04em; color: var(--muted); opacity: 0; }
+  .sp-sub { font-size: 17px; font-weight: 600; letter-spacing: .04em; color: var(--text); opacity: 0; }
   .sp-bar { width: 58%; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 18px; }
   .sp-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--sp-a1); animation: sp-load 10s cubic-bezier(.3, .6, .4, 1) forwards; }
   #splash.loaded .sp-bar > i { width: 100%; animation: none; transition: width .2s; }
