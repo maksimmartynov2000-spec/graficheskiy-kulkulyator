@@ -182,6 +182,24 @@ const SCREENS = [
     await ctx.close();
   }
 
+  // ---------- адрес github.io общий: копии других приложений не трогаем, свои прежние убираем ----------
+  {
+    put(500);
+    const { ctx, page } = await fresh();
+    await page.goto(url + 'icon-192.png');           // тот же адрес, но калькулятор ещё не запускался
+    await page.evaluate(async () => {
+      for (const n of ['other-app-v1', 'graph-calc-v1']) await (await caches.open(n)).put('/other/', new Response(n));
+    });
+    await page.goto(url); await ready(page); await ctl(page);
+    const left = await page.evaluate(async () => {
+      const r = await (await caches.open('other-app-v1')).match('/other/');
+      return [(await caches.keys()).includes('graph-calc-v1'), r ? await r.text() : null];
+    });
+    ok(left[1] === 'other-app-v1', 'офлайн-копия другого приложения осталась на месте');
+    ok(left[0] === false, 'прежняя копия самого калькулятора удалена');
+    await ctx.close();
+  }
+
   // ---------- переход с прежней версии (дата вместо номера, плашка): настоящая страница из истории ----------
   {
     let old = null;

@@ -2,14 +2,16 @@
 // Обычный запуск — сразу из копии (и тихо обновляем её из сети);
 // проверка обновления (?upd=…) всегда идёт в сеть; скачивание новой версии (?v=…) — из сети в копию, запасной вариант — сама копия.
 // Номер версии в копии только растёт: сеть доставки GitHub Pages может ещё несколько минут отдавать прежнюю страницу.
-const CACHE = 'graph-calc-v2';
+// Адрес github.io общий для всех приложений: удалять можно только свои прежние копии, с именем на OWN.
+const OWN = 'graph-calc-';
+const CACHE = OWN + 'v2';
 const FILES = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all([c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))), fromNet(c)])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(OWN) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 const ver = (html) => { const m = /name="app-build" content="(\d+)"/.exec(html); return m ? Number(m[1]) : 0; };
