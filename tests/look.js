@@ -10,6 +10,8 @@ const SIZES = [
   ['s320', 320, 568, 8.5], ['s360', 360, 640, 9], ['iphone15', 393, 852, 10], ['iphone15-safari', 393, 659, 9], ['iphone15-land', 852, 393, 9.5],
   ['ipadmini', 744, 1133, 14], ['ipad11', 834, 1194, 14], ['ipad11-land', 1194, 834, 14], ['desk', 1440, 900, 16], ['desk-hd', 1920, 1080, 18], ['laptop', 1280, 640, 11]
 ];
+// ширина экрана калькулятора и клавиши log в версии 6: экран не меньше 95 % от неё, клавиши правого блока шире
+const V6 = { ipadmini: [596, 96], ipad11: [628, 101], 'ipad11-land': [633, 72], desk: [763, 89], 'desk-hd': [1010, 122] };
 (async () => {
   const { server, url } = await serve(site);
   const browser = await chromium.launch();
@@ -45,13 +47,13 @@ const SIZES = [
           // степень над клавишей не залезает на клавишу сверху
           const keys = [...document.querySelectorAll('.key')].map(box);
           const hit = [...document.querySelectorAll('.lg sup')].filter((s) => { const b = box(s); return keys.some((k) => b.top + b.height * 0.2 < k.bottom && b.bottom > k.top && b.left < k.right && b.right > k.left); }).length;
-          const tight = [...document.querySelectorAll('.nav .key')].filter((k) => ink(k).width > box(k).width * 0.9).map((k) => k.textContent);
+          const tight = [...document.querySelectorAll('.key')].filter((k) => !k.querySelector('svg') && ink(k).width > box(k).width * 0.88).map((k) => k.textContent);
           const R = (q) => box(document.querySelector(q));
           const bottom = (sel) => Math.max(...[...document.querySelectorAll(sel + ' .key')].map((e) => box(e).bottom));
           const calc = R('#calc');
           return {
-            sup, cut, over, hit, tight, lg: Math.min(...[...document.querySelectorAll('.lg span')].filter((e) => e.textContent).map((e) => parseFloat(getComputedStyle(e).fontSize))),
-            low: [bottom('.left'), bottom('.right')], cw: calc.width, rw: R('.right').width / R('.left').width,
+            sup, cut, over, hit, tight, pad: R('.dpad').width / R('.dpad').height, lg: Math.min(...[...document.querySelectorAll('.lg span')].filter((e) => e.textContent).map((e) => parseFloat(getComputedStyle(e).fontSize))),
+            low: [bottom('.left'), bottom('.right')], cw: calc.width, ch: calc.height,
             key: (() => { const b = R('[data-k="LOG"]'); return [b.width, b.height]; })(), lcd: R('#lcd').width
           };
         });
@@ -59,11 +61,16 @@ const SIZES = [
         ok(m.sup.every((x) => x > 0.15), `${name}: степени на клавишах подняты (${m.sup.map((x) => x.toFixed(2))})`);
         ok(!m.cut.length, `${name}: степени над клавишами не срезаны: ${m.cut.join(' ')}`);
         ok(!m.over.length && !m.hit, `${name}: надписи не вылезают и не наезжают: ${m.over.join(' ')} ${m.hit}`);
+        ok(m.pad > 1.02, `${name}: крестовина не вытянута вверх (${m.pad.toFixed(2)})`);
         ok(!m.tight.length, `${name}: слова на клавишах не касаются краёв: ${m.tight.join(' ')}`);
         ok(m.lg >= minLg, `${name}: надписи не мельче ${minLg} px (${m.lg.toFixed(1)})`);
         if (w > h) ok(Math.abs(m.low[0] - m.low[1]) < 2.5, `${name}: низ блоков совпадает (${m.low.map((x) => x.toFixed(0))})`);
-        if (/desk/.test(name)) ok(m.rw > 0.85, `${name}: правый блок не узкий (${m.rw.toFixed(2)} левого)`);
-        if (/^ipad(mini|11)$/.test(name)) ok(m.cw > w - 2 && m.key[1] >= 54, `${name}: корпус во всю ширину, клавиши выше (${m.cw.toFixed(0)}, ${m.key[1].toFixed(0)})`);
+        if (V6[name]) {
+          ok(m.lcd >= V6[name][0] * 0.95, `${name}: экран не меньше 95 % от версии 6 (${m.lcd.toFixed(0)} из ${V6[name][0]})`);
+          ok(m.key[0] > V6[name][1] + 2, `${name}: клавиши правого блока шире, чем в версии 6 (${m.key[0].toFixed(0)} и ${V6[name][1]})`);
+        }
+        if (/^(ipad11-land|desk|desk-hd)$/.test(name)) ok(m.ch > h - 2, `${name}: корпус во всю высоту (${m.ch.toFixed(0)} из ${h})`);
+        if (/^ipad(mini|11)$/.test(name)) ok(m.cw > w - 2 && m.key[1] >= 51, `${name}: корпус во всю ширину, клавиши выше (${m.cw.toFixed(0)}, ${m.key[1].toFixed(0)})`);
       }
       await ctx.close();
     }

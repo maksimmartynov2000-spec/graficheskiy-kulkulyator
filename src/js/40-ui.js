@@ -355,7 +355,7 @@ function buildKeys() {
 
   // клавиатура компьютера
   const map = {
-    Enter: 'EXE', Backspace: 'DEL', Delete: 'AC', Escape: 'EXIT', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
+    Enter: 'EXE', '=': 'EXE', Backspace: 'DEL', Delete: 'AC', Escape: 'EXIT', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
     '+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV', '^': 'POW', '(': 'LPAR', ')': 'RPAR', ',': 'COMMA', '.': 'DOT', x: 'XTT', X: 'XTT',
     F1: 'F1', F2: 'F2', F3: 'F3', F4: 'F4', F5: 'F5', F6: 'F6'
   };
@@ -377,6 +377,8 @@ function layoutCalc() {
   if (!(W > 50 && H > 50)) return;
   const land = W > H * 1.08;
   const set = (o) => { for (const k in o) calc.style.setProperty(k, typeof o[k] === 'number' ? o[k].toFixed(2) + 'px' : o[k]); };
+  // пределы по ширине клавиш, чтобы надписи (ALPHA, AC/ON, EXE, cos) не касались краёв, а крестовина не вытягивалась вверх
+  const caps = (l, r, gap) => ({ '--smax': (Math.min(l, r) / 6 - gap) * 0.25, '--fmax': (r / 6 - gap) * 0.4, '--dmax': (r / 5 - gap) * 0.29, '--emax': (r / 5 - gap) * 0.36, '--pmax': l / 3 * 0.88 });
   calc.classList.toggle('land', land);
   let cw, chh, full;
   if (!land) {
@@ -386,36 +388,36 @@ function layoutCalc() {
       const b = Math.min(w, H * 0.5), pad = Math.max(6, b * 0.026), bez = Math.max(5, b * 0.022);
       const lcdW = (w - 2 * pad - 2 * bez) * k, lcdH = lcdW * LH / LW;
       const fixed = 2 * pad + pad * 1.9 + lcdH + 2 * bez + 3;
-      return { pad, bez, fixed, sw: lcdW + 2 * bez, rh: (H - fixed) / 8.9 };
+      return { pad, bez, fixed, lcdW, sw: lcdW + 2 * bez, rh: (H - fixed) / 8.9 };
     };
     const tab = W >= 600, low = tab ? 0.09 : 0.118;
     cw = tab ? W : Math.min(W, H * 0.6);
     let k = 1, f = fit(cw, k);
-    while (tab && k > 0.78 && f.rh < cw * 0.118) f = fit(cw, k -= 0.01);
+    while (tab && f.lcdW > H * 0.515 && f.rh < cw * 0.118) f = fit(cw, k -= 0.01);
     for (let i = 0; i < 40 && f.rh < cw * low; i++) { cw *= 0.97; f = fit(cw, k); }   // низкое окно: уменьшаем корпус целиком
     const rh = Math.min(f.rh, cw * 0.185);
     chh = f.fixed + rh * 8.9;
     full = cw >= W - 1 && chh >= H - 1;
-    set({ '--pad': f.pad, '--bez': f.bez, '--gap': Math.max(3, Math.min(cw * 0.012, 6.5)), '--rh': rh, '--rh2': rh, width: cw, height: chh, '--rw': 'auto', '--sw': f.sw, '--smax': ((cw - 2 * f.pad) / 6 - 6) * 0.25 });
+    set({ '--pad': f.pad, '--bez': f.bez, '--gap': Math.max(3, Math.min(cw * 0.012, 6.5)), '--rh': rh, '--rh2': rh, width: cw, height: chh, '--rw': 'auto', '--sw': f.sw, ...caps(cw - 2 * f.pad, cw - 2 * f.pad, 6) });
   } else {
     // альбомная: слева экран, F1–F6 и блок курсора; справа остальные клавиши
     const pad = Math.max(6, Math.min(W, H) * 0.022), bez = Math.max(5, pad * 0.85);
     const gapX = pad * 1.4, head = pad * 1.9;
     const rhMin = Math.max(46, H * 0.12);
-    // правому блоку — почти столько же ширины, сколько левому: иначе на компьютере его клавиши узкие
-    let lcdW = Math.min(W * 0.53, (W - 2 * pad - gapX) / 1.92 - 2 * bez, (H - 2 * pad - head - 2 * bez - 3 - 2.9 * rhMin) * LW / LH);
+    // экран — главное: половина ширины; остальное — правому блоку
+    let lcdW = Math.min(W * 0.507, (H - 2 * pad - head - 2 * bez - 3 - 2.9 * rhMin) * LW / LH);
     lcdW = Math.max(200, lcdW);
     const lcdH = lcdW * LH / LW;
     const leftW = lcdW + 2 * bez;
     const rw = Math.min(W - 2 * pad - gapX - leftW, leftW * 1.2, H * 1.1);
     // оба блока одной высоты: верх и низ совпадают
     const top = head + lcdH + 2 * bez + 3;
-    const all = Math.min(H - 2 * pad, rw * 1.35, top + 2.9 * leftW / 6 * 1.2);
+    const all = Math.min(H - 2 * pad, rw * 1.62, top + 2.9 * leftW / 6 * 1.35);
     const rh2 = all / 6, rh = (all - top) / 2.9;
     cw = 2 * pad + leftW + gapX + rw;
     chh = all + 2 * pad;
     full = cw >= W - 1 && chh >= H - 1;
-    set({ '--pad': pad, '--bez': bez, '--gap': Math.max(3, rw * 0.012), '--rh': rh, '--rh2': rh2, width: cw, height: chh, '--rw': rw.toFixed(2) + 'px', '--sw': '100%', '--smax': (leftW / 6 - Math.max(3, rw * 0.012)) * 0.25 });
+    set({ '--pad': pad, '--bez': bez, '--gap': Math.max(3, rw * 0.012), '--rh': rh, '--rh2': rh2, width: cw, height: chh, '--rw': rw.toFixed(2) + 'px', '--sw': '100%', ...caps(leftW, rw, Math.max(3, rw * 0.012)) });
     calc.querySelector('.left').style.width = leftW.toFixed(2) + 'px';
   }
   if (!land) calc.querySelector('.left').style.width = '';

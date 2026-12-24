@@ -242,6 +242,14 @@ const { open } = require('./web');
   await K('F6 F1');
   eq(await ev(() => Object.keys(window.__calc.mem.vars).length), 0, 'Memory: ALPHA MEM удаляется');
 
+  // ---------- клавиатура компьютера: «=» — это EXE, знак «=» — SHIFT и точка ----------
+  await K('MENU 1 AC AC');
+  for (const k of ['6', '*', '7', '=']) await c.page.keyboard.press(k);
+  eq(await ev(() => { const e = window.__calc.UI.apps.run.hist.at(-1); return e && e.val && e.val.v; }), 42, 'клавиатура компьютера: 6*7= даёт 42');
+  await K('AC SHIFT DOT');
+  eq(await ev(() => window.__calc.UI.apps.run.ed.root.join('')), '=', 'SHIFT и точка вводят знак «=»');
+  await K('AC');
+
   // ---------- память и выключение ----------
   await K('MENU SHIFT AC');
   eq(await ev(() => window.__calc.UI.off), true, 'SHIFT AC выключает экран');
