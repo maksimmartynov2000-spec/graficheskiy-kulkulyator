@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-17·94123711">
+<meta name="app-build" content="6">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#d9dde3" media="(prefers-color-scheme: light)">
@@ -20,8 +20,8 @@
 <!--
   Графический калькулятор для учеников: учебная модель школьного графического калькулятора.
   Этот файл собран из исходников в src/ командой python3 tools/build.py — руками его не править.
-  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py,
-  а приложение сравнивает её со свежим index.html на сайте и обновляется само.
+  Номер версии (app-build) должен оставаться в самом начале файла: его ставит tools/stamp.py,
+  а приложение сравнивает его со свежим index.html на сайте и обновляется само.
 -->
 <style>
   :root {
@@ -284,17 +284,6 @@
   .btn.ghost { background: transparent; color: var(--accent); padding: 12px 6px; min-height: 44px; font-size: 17px; }
   .btn.wide { width: 100%; }
 
-  /* плашка «Вышла новая версия» */
-  #updbar {
-    position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%);
-    width: min(520px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px;
-    padding: 10px 10px 10px 18px; background: var(--card); color: var(--text);
-    border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); z-index: 100;
-  }
-  #updbar span { flex: 1; line-height: 1.3; font-size: 17px; }
-  #updbar small { display: block; color: var(--muted); font-size: 15px; }
-  #updbar .btn { min-height: 46px; padding: 10px 18px; }
-  #updbar .x { border: 0; background: transparent; color: var(--muted); font-size: 22px; min-width: 44px; min-height: 44px; cursor: pointer; }
   #toast {
     position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%);
     max-width: calc(100% - 32px); padding: 12px 20px; border-radius: 14px; background: var(--text); color: var(--card);
@@ -316,6 +305,7 @@
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #splash { --sp-a1: #e3a94b; --sp-a2: #7fb0f0; } }
   :root[data-theme="dark"] #splash { --sp-a1: #e3a94b; --sp-a2: #7fb0f0; }
+  .upd #splash { display: none; }
   #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
   .sp-tap {
     position: absolute; left: 0; right: 0; bottom: calc(26px + env(safe-area-inset-bottom));
@@ -377,6 +367,17 @@
 </style>
 </head>
 <body>
+<script>
+// Первый запуск новой версии — без заставки. Решаем до первого кадра: в прошлый раз работала другая версия
+// (ran), а у версий до 6-й такой записи не было, но память калькулятора (state) есть.
+(function () {
+  try {
+    var k = 'app-' + location.pathname.replace(/[^a-z0-9]+/gi, '-') + ':', ran = localStorage.getItem(k + 'ran');
+    var b = document.querySelector('meta[name="app-build"]').content;
+    if (ran ? JSON.parse(ran) !== b : localStorage.getItem(k + 'state')) document.documentElement.classList.add('upd');
+  } catch (e) { /* нет хранилища — обычный запуск */ }
+})();
+</script>
 <!-- Заставка: видна сразу, ещё до скрипта. Сцену раскладывает и анимирует splashRun(), убирает splashHide() (94-splash.js) —
      не раньше 10 секунд и после загрузки. -->
 <div id="splash" role="img" aria-label="Graphing Calculator — loading">
@@ -510,6 +511,23 @@ const mem = {
   mats: {},        // Mat A…Z
   fn: []           // функции Y1…Y20 (см. 65-func.js)
 };
+
+// Случайные числа (Ran#, RanInt#…): перед каждым нажатием генератор (sfc32) заводится заново от зерна и номера нажатия,
+// чтобы повтор нажатий после обновления (92-resume.js) дал те же числа. Зерно у каждого запуска своё.
+const rndS = [0, 0, 0, 1];
+function rnd() {
+  const t = (rndS[0] + rndS[1] + rndS[3]) | 0;
+  rndS[3] = (rndS[3] + 1) | 0;
+  rndS[0] = rndS[1] ^ (rndS[1] >>> 9);
+  rndS[1] = (rndS[2] + (rndS[2] << 3)) | 0;
+  rndS[2] = (((rndS[2] << 21) | (rndS[2] >>> 11)) + t) | 0;
+  return (t >>> 0) / 4294967296;
+}
+function rndSeed(seed, n) {
+  rndS[0] = seed | 0; rndS[1] = n | 0; rndS[2] = 0x9e3779b9 | 0; rndS[3] = 1;
+  for (let i = 0; i < 16; i++) rnd();
+}
+rndSeed(Math.floor(Math.random() * 4294967296), 0);
 
 // ══════ 10-num.js — числа: точные формы (дроби, корни, π) и вывод как на калькуляторе ══════
 //
@@ -1954,8 +1972,8 @@ function fnOf(ast, name) {
   return (x) => { const sv = fv[ix]; fv[ix] = x; const y = f(); fv[ix] = sv; return y; };
 }
 const eqAst = (a) => (a.k === 'bin' && a.op === '=' ? { k: 'bin', op: '−', a: a.a, b: a.b } : a);
-const ran10 = () => Math.floor(Math.random() * 1e10) / 1e10;
-function ranNorm() { let u = 0; while (u === 0) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+const ran10 = () => Math.floor(rnd() * 1e10) / 1e10;
+function ranNorm() { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
 
 let yfnHook = () => null;             // задаётся в 65-func.js: (n) → функция от X или null
 
@@ -2121,7 +2139,7 @@ function evCall(n) {
       argc(2, 3);
       const a = int(0), b = int(1), k = A.length > 2 ? int(2) : 0;
       if (a > b || k < 0 || k > 999) fail('Argument ERROR');
-      const one = () => RI(a + Math.floor(Math.random() * (b - a + 1)));
+      const one = () => RI(a + Math.floor(rnd() * (b - a + 1)));
       return k ? new LList(Array.from({ length: k }, one)) : one();
     }
     case 'rannorm': {
@@ -2135,7 +2153,7 @@ function evCall(n) {
       argc(2, 3);
       const m = int(0), p = fl(1), k = A.length > 2 ? int(2) : 0;
       if (m < 1 || m > 100000 || p < 0 || p > 1 || k < 0 || k > 999) fail('Argument ERROR');
-      const one = () => { let c = 0; for (let i = 0; i < m; i++) if (Math.random() < p) c++; return RI(c); };
+      const one = () => { let c = 0; for (let i = 0; i < m; i++) if (rnd() < p) c++; return RI(c); };
       return k ? new LList(Array.from({ length: k }, one)) : one();
     }
     case 'ranlist': { argc(1); const k = int(0); if (k < 1 || k > 999) fail('Argument ERROR'); return new LList(Array.from({ length: k }, () => R(ran10(), null, true))); }
@@ -2328,7 +2346,7 @@ function compileAst(n) {
         case 'mod': { need(2); const a = c(0), b = c(1); return () => { const p = a(), q = b(); return q === 0 ? NaN : p - q * Math.floor(p / q); }; }
         case 'rndfix': { need(2); const a = c(0), b = c(1); return () => Number(a().toFixed(Math.max(0, Math.min(9, b())))); }
         case 'ran': return ran10;
-        case 'ranint': { need(2); const a = c(0), b = c(1); return () => { const p = a(), q = b(); return p + Math.floor(Math.random() * (q - p + 1)); }; }
+        case 'ranint': { need(2); const a = c(0), b = c(1); return () => { const p = a(), q = b(); return p + Math.floor(rnd() * (q - p + 1)); }; }
         case 'Pz': { need(1); const a = c(0); return () => normCdf(a()); }
         case 'Qz': { need(1); const a = c(0); return () => Math.abs(normCdf(a()) - 0.5); }
         case 'Rz': { need(1); const a = c(0); return () => 1 - normCdf(a()); }
@@ -3074,7 +3092,7 @@ const REPEAT_KEYS = new Set(['LEFT', 'RIGHT', 'UP', 'DOWN', 'DEL']);
 const UI = {
   shift: false, alpha: false, alock: false,
   app: null, appId: '', modals: [], off: false,
-  blink: true, lastKeyAt: 0, vib: true,
+  blink: true, clock: 0, vib: true,
   apps: {}
 };
 
@@ -3301,10 +3319,11 @@ function openApp(id, arg) {
   if (UI.app && UI.app !== app && UI.app.leave) UI.app.leave();
   UI.app = app; UI.appId = id;
   if (app.enter) app.enter(arg);
+  res.opened = true;
 }
 
 function press(id) {
-  UI.lastKeyAt = Date.now();
+  resEvent(id);
   UI.blink = true;
   if (UI.off) { if (id === 'AC') { UI.off = false; redraw(); } return; }
   if (id === 'SHIFT') { UI.shift = !UI.shift; redraw(); return; }
@@ -3332,6 +3351,7 @@ function press(id) {
   }
   redraw();
   saveSoon();
+  resCut();
 }
 
 function redraw() {
@@ -3345,9 +3365,10 @@ function redraw() {
 
 // Касание экрана: строка меню работает как F1–F6, остальное — на усмотрение режима
 function lcdTap(x, y) {
+  x = Math.round(x * 10) / 10; y = Math.round(y * 10) / 10;
   const top = UI.modals.length ? UI.modals[UI.modals.length - 1] : UI.app;
   if (y >= 192 && !(top && top.noFTap)) { press('F' + (Math.min(5, Math.floor(x / 64)) + 1)); return; }
-  if (top && top.tap) { UI.lastKeyAt = Date.now(); top.tap(x, y); redraw(); saveSoon(); }
+  if (top && top.tap) { resEvent('@' + x + ',' + y); top.tap(x, y); redraw(); saveSoon(); resCut(); }
 }
 
 // ---------- клавиши на странице ----------
@@ -3888,6 +3909,8 @@ const runApp = {
     this.base = new FMenu(items);
     this.menu = this.base;
   },
+  // экран такой же, как сразу после входа в режим (см. 92-resume.js)
+  fresh() { return this.sel < 0 && this.ed.empty && this.menu === this.base && this.menu.depth === 1 && this.menu.top.page === 0; },
   setup() { return SETUP_RUN; },
   onSetup() { this.syncMode(); this.setBase(); },
 
@@ -4061,7 +4084,7 @@ const runApp = {
     lcd.fmenu(this.menu.labels());
   },
 
-  save() { return { hist: this.hist.slice(-30).map((e) => ({ row: e.row, math: e.math, kind: e.kind, val: e.val, mode: e.mode, frac: e.frac, form: e.form, err: e.err })), cur: this.ed ? this.ed.get() : [] }; },
+  save() { return { hist: this.hist.map((e) => ({ row: e.row, math: e.math, kind: e.kind, val: e.val, mode: e.mode, frac: e.frac, form: e.form, err: e.err })), cur: this.ed ? this.ed.get() : [] }; },
   load(st) {
     if (!st) return;
     this.hist = Array.isArray(st.hist) ? st.hist.filter((e) => e && Array.isArray(e.row)) : [];
@@ -5093,7 +5116,7 @@ const graphApp = {
       case 'box1': case 'box2': case 'vline': case 'hline': case 'plot': case 'line1': case 'line2': case 'circ1': case 'circ2': {
         const d = { LEFT: [-1, 0], RIGHT: [1, 0], UP: [0, -1], DOWN: [0, 1] }[k.id];
         if (d) {
-          const now = Date.now();
+          const now = UI.clock;
           s.streak = now - (s.lastMove || 0) < 200 ? (s.streak || 0) + 1 : 0;
           s.lastMove = now;
           const step = s.streak > 14 ? 6 : s.streak > 5 ? 3 : 1;
@@ -8820,6 +8843,7 @@ const dynaApp = {
     if (this.run) this.run.playing = false;
   },
   tick() {
+    resEvent('*');
     if (UI.app !== this || this.mode !== 'run' || UI.off) { this.stop(); return; }
     if (UI.modals.length) return;      // открыто окно (Setup, сообщение) — ждём
     const r = this.run;
@@ -10277,8 +10301,7 @@ const systemApp = {
       const b = (document.querySelector('meta[name="app-build"]') || {}).content || '';
       lcd.text(0, 24, 'Version');
       lcd.text(18, 72, 'Graphing Calculator');
-      lcd.text(18, 96, 'Build');
-      lcd.mini(18, 124, b, { px: 15 });
+      lcd.text(18, 96, 'Version ' + b);
       lcd.text(18, 168, 'Press:[EXIT]');
       return;
     }
@@ -10355,6 +10378,85 @@ const memoryApp = {
   }
 };
 UI.apps.memory = memoryApp;
+
+// ══════ 92-resume.js — журнал нажатий: после обновления человек остаётся на том же экране ══════
+//
+// Открытые меню, окна, графики и таблицы в память (state) не записываются — их и не записать, внутри функции.
+// Поэтому рядом с памятью хранится «от чего начали» (base) и все нажатия с того момента (log). Новая версия загружает base,
+// повторяет нажатия и приходит на тот же экран. Потом сверяет память с сохранённой: не сошлось — значит, калькулятор
+// теперь считает иначе, и тогда берётся просто сохранённая память (режим открывается с начала, данные целы).
+//
+// Запись журнала: «F1» — клавиша, «@x,y» — касание экрана, «*» — шаг анимации Dyna Graph;
+// «~n» в конце — прошло n мс после прошлой записи (только если меньше 200: от этого зависит ускорение указателя на графике).
+
+const RES_CUT = 1000;                  // длиннее — начинаем журнал заново, как только откроется режим
+const RES_MAX = 6000;                  // ещё длиннее — не повторяем, хватит сохранённой памяти
+const RES_MS = 5000;                   // дольше не повторяем
+const res = { base: null, log: [], n: 0, seed: 0, at: 0, opened: false, playing: false };
+
+function resEvent(id) {
+  if (res.playing || !res.base) return;
+  const now = Date.now(), dt = Math.max(0, now - res.at);
+  res.at = now;
+  resTick(dt);
+  if (res.log.length <= RES_MAX) res.log.push(dt < 200 ? id + '~' + dt : id);
+  rndSeed(res.seed, ++res.n);
+}
+// Часы, которые при повторе идут так же, как шли при настоящих нажатиях
+function resTick(dt) { UI.clock += dt < 200 ? dt : 1000; }
+
+// Начать журнал с нынешнего состояния: режим только что открыт, окон нет
+function resStart() {
+  res.base = JSON.parse(JSON.stringify({ st: stateObj(), last: mainMenu.last, alock: UI.alock }));
+  res.log = []; res.n = 0;
+  res.seed = Math.floor(Math.random() * 4294967296);
+  res.at = 0;
+  rndSeed(res.seed, 0);
+}
+// После каждого нажатия: длинный журнал обрезаем там, где экран режима — начальный
+function resCut() {
+  const opened = res.opened;
+  res.opened = false;
+  if (res.playing || res.log.length < RES_CUT || UI.modals.length || UI.off || UI.shift || (UI.alpha && !UI.alock)) return;
+  if (opened || (UI.app.fresh && UI.app.fresh())) resStart();
+}
+
+function resSave() {
+  if (saveOff) return;
+  store.set('resume', res.base && res.log.length <= RES_MAX ? { base: res.base, log: res.log, seed: res.seed, sheet: !document.getElementById('sheet').hidden } : null);
+}
+// Всё, что было в старой записи, есть и в новой (новая версия может хранить больше)
+function resSame(a, b) {
+  if (a === null || typeof a !== 'object') return a === b;
+  if (b === null || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && a.length !== b.length) return false;
+  return Object.keys(a).every((k) => resSame(a[k], b[k]));
+}
+// Повторить журнал. false — не вышло: страницу надо открыть заново с обычной загрузкой памяти
+function resPlay(r, want) {
+  const t0 = performance.now();
+  res.playing = true;
+  try {
+    applyState(r.base.st);
+    mainMenu.last = r.base.last;
+    openApp(UI.apps[r.base.st.app] ? r.base.st.app : 'menu');
+    if (r.base.alock) { UI.alock = true; UI.alpha = true; }
+    rndSeed(r.seed, 0);
+    redraw();
+    for (let i = 0; i < r.log.length; i++) {
+      if (performance.now() - t0 > RES_MS) return false;
+      const [id, dt] = r.log[i].split('~');
+      resTick(dt === undefined ? 1000 : Number(dt));
+      rndSeed(r.seed, i + 1);
+      if (id === '*') dynaApp.tick();
+      else if (id[0] === '@') { const [x, y] = id.slice(1).split(',').map(Number); lcdTap(x, y); }
+      else press(id);
+    }
+    if (!resSame(want, JSON.parse(JSON.stringify(stateObj())))) return false;
+    Object.assign(res, { base: r.base, log: r.log, n: r.log.length, seed: r.seed, at: 0, opened: false });
+    return true;
+  } catch (e) { return false; } finally { res.playing = false; clearTimeout(saveTimer); }
+}
 
 // ══════ 94-splash.js — загрузочная заставка ══════
 //
@@ -10619,16 +10721,19 @@ function splashRun() {
   fade([title], 4.9); fade([sub], 5.2);
 }
 
+// Сразу после обновления заставки нет: класс upd ставит короткий скрипт в page.html, ещё до первого кадра
+const UPDATED = document.documentElement.classList.contains('upd');
+
 function splashStart() {
+  if (UPDATED) return;
   try { splashRun(); } catch (e) { /* без сцены заставка всё равно работает */ }
 }
 
 let splashGone = false;
-const splashWaiters = [];
-const afterSplash = (fn) => { if (splashGone) fn(); else splashWaiters.push(fn); };
 let splashFinish = () => {};
 function splashHide() {
   const el = document.getElementById('splash');
+  if (UPDATED) { splashGone = true; if (el) el.remove(); return; }
   const loaded = new Promise((r) => (document.readyState === 'complete' ? r() : window.addEventListener('load', r, { once: true })));
   const fonts = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
   const icon = new Promise((r) => { const im = new Image(); im.onload = im.onerror = r; im.src = 'icon-192.png'; });
@@ -10641,7 +10746,6 @@ function splashHide() {
       const reduce = fast || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
       setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), reduce ? 0 : 500); }, reduce ? 0 : 200);
     }
-    splashWaiters.splice(0).forEach((fn) => fn());
   };
   Promise.all([loaded, fonts, icon, minTime]).then(() => splashFinish(), () => splashFinish());
   // пропуск: после загрузки и не раньше 5-й секунды внизу появляется «Tap to start»; до этого касание ничего не делает
@@ -10662,6 +10766,7 @@ window.__splash = { gone: () => splashGone, skip: () => splashFinish(true) };
 const APP_KEY = 'app-' + location.pathname.replace(/[^a-z0-9]+/gi, '-');   // у каждого приложения на github.io свой ключ
 const store = {
   get(k, def) { try { const v = localStorage.getItem(APP_KEY + ':' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
+  del(k) { try { localStorage.removeItem(APP_KEY + ':' + k); } catch (e) { /* нет хранилища */ } },
   set(k, v) { try { localStorage.setItem(APP_KEY + ':' + k, JSON.stringify(v)); } catch (e) { /* нет хранилища */ } }
 };
 const $ = (s) => document.querySelector(s);
@@ -10676,14 +10781,13 @@ function toast(text, ms) {
 
 // ---------- состояние калькулятора: сохраняется после каждого нажатия ----------
 let saveOff = false;                  // тесты: «чистый запуск» — стереть память и больше не сохранять до перезагрузки
-function saveState() {
-  if (saveOff) return;
-  const st = { v: 1, S: { ...S }, vars: mem.vars, ans: mem.ans, lists: mem.lists, listSub: mem.listSub, mats: mem.mats, app: UI.appId, apps: {} };
+function stateObj() {
+  const st = { v: 1, listAns: mem.listAns, matAns: mem.matAns, clip: UI.clip, S: { ...S }, vars: mem.vars, ans: mem.ans, lists: mem.lists, listSub: mem.listSub, mats: mem.mats, app: UI.appId, apps: {} };
   for (const id in UI.apps) if (UI.apps[id].save) { try { st.apps[id] = UI.apps[id].save(); } catch (e) { /* режим не сохранился — не страшно */ } }
-  store.set('state', st);
+  return st;
 }
-function loadState() {
-  const st = store.get('state', null);
+function saveState() { if (!saveOff) store.set('state', stateObj()); }
+function applyState(st) {
   if (!st || st.v !== 1) return null;
   const okNum = (x) => x && typeof x.v === 'number' && Number.isFinite(x.v) && !x.cx;
   // переменные и Ans могут быть комплексными: {cx, re, im} с двумя обычными числами
@@ -10693,6 +10797,9 @@ function loadState() {
   if (okVal(st.ans)) mem.ans = st.ans;
   if (Array.isArray(st.lists)) mem.lists = st.lists.map((l) => (Array.isArray(l) ? l.filter(okNum) : []));
   if (Array.isArray(st.listSub)) mem.listSub = st.listSub.map((s) => (typeof s === 'string' ? s : ''));
+  if (Array.isArray(st.listAns) && st.listAns.every(okVal)) mem.listAns = st.listAns;
+  if (Array.isArray(st.matAns) && st.matAns.length && st.matAns.every((r) => Array.isArray(r) && r.length === st.matAns[0].length && r.every(okVal))) mem.matAns = st.matAns;
+  if (Array.isArray(st.clip) && st.clip.length) UI.clip = st.clip;
   if (st.mats && typeof st.mats === 'object') {
     for (const n in st.mats) if (/^[A-Z]$/.test(n) && Array.isArray(st.mats[n]) && st.mats[n].length && st.mats[n].every((r) => Array.isArray(r) && r.length === st.mats[n][0].length && r.every(okNum))) mem.mats[n] = st.mats[n];
   }
@@ -10733,98 +10840,87 @@ $('#more').addEventListener('click', () => { sheet.hidden = false; });
 $('#sheet-close').addEventListener('click', () => { sheet.hidden = true; });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
 
-// ---------- самообновление ----------
-// В начале index.html лежит метка сборки <meta name="app-build">, её ставит tools/stamp.py.
+// ---------- самообновление: в фоне, без вопросов ----------
+// В начале index.html лежит номер версии <meta name="app-build"> — целое число, его ставит tools/stamp.py.
 // При открытии, при возврате в приложение и раз в 10 минут скачиваем начало свежего index.html (несколько КБ)
-// и сравниваем метки. Нашлась новая сборка: если человек ничем не занят — перезагружаемся сразу,
-// если занят (см. isBusy) — показываем плашку с кнопкой.
+// и сравниваем номера. Вышла новая версия — тихо скачиваем её целиком в офлайн-копию (sw.js). Включается она, когда
+// приложение свернули (страница скрыта — перезагружаемся незаметно) или открыли заново (запуск уже из новой копии).
 const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
-const UPD_ON = !!BUILD && BUILD !== 'dev' && /^https?:$/.test(location.protocol);
+const verNum = (b) => (/^\d+$/.test(b || '') ? Number(b) : 0);
+const verOf = (html) => { const m = /name="app-build" content="([^"]+)"/.exec(html); return m ? verNum(m[1]) : 0; };
+const UPD_ON = verNum(BUILD) > 0 && /^https?:$/.test(location.protocol);
 const UPD_KEY = APP_KEY + ':upd';
-let updNew = null, updAt = 0, updBusy = false, updGoing = false;
+let updReady = 0, updAt = 0, updJob = null, updGoing = false;   // updReady — номер скачанной версии
 $('#ver').textContent = BUILD || '—';
-
-// «Посреди работы»: калькулятором пользовались в последние полторы минуты или открыто окно настроек.
-// Состояние калькулятора сохраняется после каждого нажатия, так что обновление ничего не теряет.
-window.appBusy = () => Date.now() - UI.lastKeyAt < 90000 || !sheet.hidden;
-function isBusy() {
-  const a = document.activeElement;
-  if (a && (a.matches('input, textarea, select') || a.isContentEditable)) return true;
-  try { return !!window.appBusy(); } catch (e) { return false; }
-}
 
 const updGet = () => { try { return JSON.parse(sessionStorage.getItem(UPD_KEY) || 'null'); } catch (e) { return null; } };
 const updPut = (v) => { try { if (v) sessionStorage.setItem(UPD_KEY, JSON.stringify(v)); else sessionStorage.removeItem(UPD_KEY); } catch (e) { /* нет хранилища */ } };
 
-async function updCheck(force) {
-  if (!UPD_ON || updBusy || updGoing || (!force && Date.now() - updAt < 60000) || navigator.onLine === false) return null;
-  updBusy = true; updAt = Date.now();
+async function updFetch(url, o, ms, read) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const tm = setTimeout(() => ctl && ctl.abort(), 9000);
-  let found = null;
+  const tm = setTimeout(() => ctl && ctl.abort(), ms);
+  try { return await read(await fetch(url, { ...o, signal: ctl ? ctl.signal : undefined })); } finally { clearTimeout(tm); }
+}
+// Номер версии на сайте: читаем только начало файла
+async function updHead(r) {
+  if (!r.ok && r.status !== 206) return 0;
+  if (!r.body || !r.body.getReader || typeof TextDecoder !== 'function') return verOf((await r.text()).slice(0, 16384));
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let txt = '';
+  while (txt.length < 16384 && !/name="app-build" content="[^"]*"/.test(txt)) {
+    const x = await rd.read();
+    if (x.done) break;
+    txt += dec.decode(x.value, { stream: true });
+  }
+  try { rd.cancel().catch(() => {}); } catch (e) { /* уже закрыт */ }
+  return verOf(txt);
+}
+async function updRun() {
   try {
     // ?upd=время — чтобы не получить старую копию из кэша браузера, GitHub Pages или офлайн-копии
-    const r = await fetch(location.pathname + '?upd=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-4095' }, signal: ctl ? ctl.signal : undefined });
-    let txt = '';
-    if (r.body && r.body.getReader && typeof TextDecoder === 'function') {
-      const rd = r.body.getReader(), dec = new TextDecoder();
-      while (txt.length < 16384) {
-        const x = await rd.read();
-        if (x.done) break;
-        txt += dec.decode(x.value, { stream: true });
-        if (/name="app-build" content="[^"]*"/.test(txt)) break;
-      }
-      try { rd.cancel(); } catch (e) { /* уже закрыт */ }
-    } else txt = (await r.text()).slice(0, 16384);
-    const m = (r.ok || r.status === 206) && txt.match(/name="app-build" content="([^"]+)"/);
-    if (m && m[1] !== BUILD && m[1] !== 'dev') { found = updNew = m[1]; updTick(); }
+    const n = await updFetch(location.pathname + '?upd=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-4095' } }, 9000, updHead);
+    if (n <= Math.max(verNum(BUILD), updReady)) return;
+    // ?v=номер — sw.js берёт страницу из сети и кладёт в офлайн-копию; без него она остаётся в кэше браузера
+    const got = await updFetch(location.pathname + '?v=' + n, { cache: 'reload' }, 60000, async (r) => { const t = await r.text(); return r.ok && /<\/html>\s*$/.test(t) ? verOf(t) : 0; });
+    if (got < n) return;
+    updReady = got;
+    if (document.visibilityState === 'hidden') updGo();
   } catch (e) { /* нет связи — проверим в следующий раз */ }
-  clearTimeout(tm); updBusy = false;
-  return found;
+}
+// Возвращает номер скачанной новой версии или 0
+async function updCheck(force) {
+  if (!UPD_ON || updGoing) return 0;
+  if (!updJob) {
+    if ((!force && Date.now() - updAt < 60000) || navigator.onLine === false) return updReady;
+    updAt = Date.now();
+    updJob = updRun().then(() => { updJob = null; });
+  }
+  await updJob;
+  return updReady;
 }
 
-function updTick() {
-  if (!updNew || updGoing) return;
-  const tried = updGet();
-  // защита от петли: если уже дважды за 10 минут пытались обновиться до этой сборки — только плашка
-  const looping = tried && tried.to === updNew && tried.n >= 2 && Date.now() - tried.at < 600000;
-  if (isBusy() || looping) updBar(true); else updGo();
-}
+function keepAll() { clearTimeout(saveTimer); saveState(); resSave(); }
 
+// Включить скачанную версию. Вызывается, только когда приложение свёрнуто
 function updGo() {
-  if (!updNew || updGoing) return;
+  if (!updReady || updGoing) return;
+  const was = updGet(), n = was && was.to === updReady && Date.now() - was.at < 600000 ? was.n : 0;
+  if (n >= 2) return;                  // защита от петли: дважды за 10 минут не вышло — ждём
   updGoing = true;
-  clearTimeout(saveTimer);
-  saveState();
-  const tried = updGet();
-  updPut({ to: updNew, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1 });
-  toast('Updating…', 2000);
-  setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(updNew) + location.hash), 600);
-}
-
-function updBar(on) {
-  let el = document.getElementById('updbar');
-  if (!on) { if (el) el.remove(); return; }
-  if (el) return;
-  el = document.createElement('div');
-  el.id = 'updbar';
-  el.setAttribute('role', 'status');
-  el.innerHTML = '<span><b>New version available</b><small>Takes a couple of seconds</small></span>'
-    + '<button type="button" class="btn" data-upd="go">Update</button>'
-    + '<button type="button" class="x" data-upd="x" aria-label="Later">✕</button>';
-  el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-upd]');
-    if (!b) return;
-    if (b.dataset.upd === 'go') updGo(); else { el.remove(); updNew = null; }
-  });
-  document.body.appendChild(el);
+  updPut({ to: updReady, at: Date.now(), n: n + 1 });
+  keepAll();
+  // с офлайн-копией сеть не нужна: новая версия уже в ней
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) location.reload();
+  else location.replace(location.pathname + '?v=' + updReady + location.hash);
+  // не перезагрузилось (система усыпила страницу) — попробуем в следующий раз
+  setTimeout(() => { updGoing = false; }, 15000);
 }
 
 $('#checkupd').addEventListener('click', async () => {
   if (!UPD_ON) { toast('Works on the website only'); return; }
   toast('Checking…', 1200);
-  const f = await updCheck(true);
-  if (!f) toast('This is the latest version');
+  const n = await updCheck(true);
+  toast(n ? 'Version ' + n + ' will start next time' : 'This is the latest version');
 });
 
 // ---------- работа без интернета ----------
@@ -10844,9 +10940,20 @@ function boot() {
   splashHide();
   buildKeys();
   lcd.init($('#lcd'));
-  const st = loadState();
-  openApp(st && UI.apps[st.app] ? st.app : 'menu');
   layoutCalc();
+  // первый запуск новой версии: повторяем нажатия и остаёмся на том же экране (92-resume.js)
+  const saved = store.get('state', null), r = UPDATED ? store.get('resume', null) : null;
+  store.del('resume');                 // до повтора: если он сорвётся, второй раз не пробуем
+  if (r && r.base && r.base.st && Array.isArray(r.log)) {
+    if (!resPlay(r, saved)) { location.reload(); return; }
+    if (r.sheet) sheet.hidden = false;
+  } else {
+    const st = applyState(saved);
+    openApp(st && UI.apps[st.app] ? st.app : 'menu');
+    resStart();
+  }
+  store.set('ran', BUILD);
+  redraw();
   let rz = 0;
   const relayout = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(layoutCalc); };
   window.addEventListener('resize', relayout);
@@ -10854,12 +10961,11 @@ function boot() {
   if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutCalc);
   setInterval(() => { UI.blink = !UI.blink; if (UI.sawCursor && sheet.hidden) redraw(); }, 500);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { clearTimeout(saveTimer); saveState(); } });
-  window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveState(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { keepAll(); updGo(); } });
+  window.addEventListener('pagehide', keepAll);
 
   if (UPD_ON) {
-    const was = updGet();
-    if (was && was.to === BUILD) { updPut(null); afterSplash(() => setTimeout(() => toast('Updated'), 300)); }
+    if (UPDATED) updPut(null);
     // убираем ?v=… из адреса после обновления
     if (/[?&]v=/.test(location.search) && history.replaceState) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* не страшно */ } }
     setTimeout(() => updCheck(true), 1500);
@@ -10873,12 +10979,11 @@ function boot() {
 boot();
 
 // для проверок (tools/check.js и tests/)
-window.__upd = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy };
+window.__upd = { get build() { return BUILD; }, get on() { return UPD_ON; }, get ready() { return updReady; }, check: () => updCheck(true), updated: UPDATED };
 window.__calc = {
   press, UI, S, mem, lcd,
   keys(list) { for (const id of String(list).trim().split(/\s+/)) if (id) press(id); },
   text() { redraw(); return lcd.log.slice(); },
-  idle() { UI.lastKeyAt = 0; },
   wipe() { saveOff = true; clearTimeout(saveTimer); try { localStorage.clear(); } catch (e) { /* нет хранилища */ } }
 };
 })();

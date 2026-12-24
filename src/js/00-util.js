@@ -71,3 +71,20 @@ const mem = {
   mats: {},        // Mat A…Z
   fn: []           // функции Y1…Y20 (см. 65-func.js)
 };
+
+// Случайные числа (Ran#, RanInt#…): перед каждым нажатием генератор (sfc32) заводится заново от зерна и номера нажатия,
+// чтобы повтор нажатий после обновления (92-resume.js) дал те же числа. Зерно у каждого запуска своё.
+const rndS = [0, 0, 0, 1];
+function rnd() {
+  const t = (rndS[0] + rndS[1] + rndS[3]) | 0;
+  rndS[3] = (rndS[3] + 1) | 0;
+  rndS[0] = rndS[1] ^ (rndS[1] >>> 9);
+  rndS[1] = (rndS[2] + (rndS[2] << 3)) | 0;
+  rndS[2] = (((rndS[2] << 21) | (rndS[2] >>> 11)) + t) | 0;
+  return (t >>> 0) / 4294967296;
+}
+function rndSeed(seed, n) {
+  rndS[0] = seed | 0; rndS[1] = n | 0; rndS[2] = 0x9e3779b9 | 0; rndS[3] = 1;
+  for (let i = 0; i < 16; i++) rnd();
+}
+rndSeed(Math.floor(Math.random() * 4294967296), 0);

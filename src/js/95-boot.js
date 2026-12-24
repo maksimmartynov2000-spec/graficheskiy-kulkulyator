@@ -4,6 +4,7 @@
 const APP_KEY = 'app-' + location.pathname.replace(/[^a-z0-9]+/gi, '-');   // у каждого приложения на github.io свой ключ
 const store = {
   get(k, def) { try { const v = localStorage.getItem(APP_KEY + ':' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
+  del(k) { try { localStorage.removeItem(APP_KEY + ':' + k); } catch (e) { /* нет хранилища */ } },
   set(k, v) { try { localStorage.setItem(APP_KEY + ':' + k, JSON.stringify(v)); } catch (e) { /* нет хранилища */ } }
 };
 const $ = (s) => document.querySelector(s);
@@ -18,14 +19,13 @@ function toast(text, ms) {
 
 // ---------- состояние калькулятора: сохраняется после каждого нажатия ----------
 let saveOff = false;                  // тесты: «чистый запуск» — стереть память и больше не сохранять до перезагрузки
-function saveState() {
-  if (saveOff) return;
-  const st = { v: 1, S: { ...S }, vars: mem.vars, ans: mem.ans, lists: mem.lists, listSub: mem.listSub, mats: mem.mats, app: UI.appId, apps: {} };
+function stateObj() {
+  const st = { v: 1, listAns: mem.listAns, matAns: mem.matAns, clip: UI.clip, S: { ...S }, vars: mem.vars, ans: mem.ans, lists: mem.lists, listSub: mem.listSub, mats: mem.mats, app: UI.appId, apps: {} };
   for (const id in UI.apps) if (UI.apps[id].save) { try { st.apps[id] = UI.apps[id].save(); } catch (e) { /* режим не сохранился — не страшно */ } }
-  store.set('state', st);
+  return st;
 }
-function loadState() {
-  const st = store.get('state', null);
+function saveState() { if (!saveOff) store.set('state', stateObj()); }
+function applyState(st) {
   if (!st || st.v !== 1) return null;
   const okNum = (x) => x && typeof x.v === 'number' && Number.isFinite(x.v) && !x.cx;
   // переменные и Ans могут быть комплексными: {cx, re, im} с двумя обычными числами
@@ -35,6 +35,9 @@ function loadState() {
   if (okVal(st.ans)) mem.ans = st.ans;
   if (Array.isArray(st.lists)) mem.lists = st.lists.map((l) => (Array.isArray(l) ? l.filter(okNum) : []));
   if (Array.isArray(st.listSub)) mem.listSub = st.listSub.map((s) => (typeof s === 'string' ? s : ''));
+  if (Array.isArray(st.listAns) && st.listAns.every(okVal)) mem.listAns = st.listAns;
+  if (Array.isArray(st.matAns) && st.matAns.length && st.matAns.every((r) => Array.isArray(r) && r.length === st.matAns[0].length && r.every(okVal))) mem.matAns = st.matAns;
+  if (Array.isArray(st.clip) && st.clip.length) UI.clip = st.clip;
   if (st.mats && typeof st.mats === 'object') {
     for (const n in st.mats) if (/^[A-Z]$/.test(n) && Array.isArray(st.mats[n]) && st.mats[n].length && st.mats[n].every((r) => Array.isArray(r) && r.length === st.mats[n][0].length && r.every(okNum))) mem.mats[n] = st.mats[n];
   }
@@ -75,98 +78,87 @@ $('#more').addEventListener('click', () => { sheet.hidden = false; });
 $('#sheet-close').addEventListener('click', () => { sheet.hidden = true; });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
 
-// ---------- самообновление ----------
-// В начале index.html лежит метка сборки <meta name="app-build">, её ставит tools/stamp.py.
+// ---------- самообновление: в фоне, без вопросов ----------
+// В начале index.html лежит номер версии <meta name="app-build"> — целое число, его ставит tools/stamp.py.
 // При открытии, при возврате в приложение и раз в 10 минут скачиваем начало свежего index.html (несколько КБ)
-// и сравниваем метки. Нашлась новая сборка: если человек ничем не занят — перезагружаемся сразу,
-// если занят (см. isBusy) — показываем плашку с кнопкой.
+// и сравниваем номера. Вышла новая версия — тихо скачиваем её целиком в офлайн-копию (sw.js). Включается она, когда
+// приложение свернули (страница скрыта — перезагружаемся незаметно) или открыли заново (запуск уже из новой копии).
 const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
-const UPD_ON = !!BUILD && BUILD !== 'dev' && /^https?:$/.test(location.protocol);
+const verNum = (b) => (/^\d+$/.test(b || '') ? Number(b) : 0);
+const verOf = (html) => { const m = /name="app-build" content="([^"]+)"/.exec(html); return m ? verNum(m[1]) : 0; };
+const UPD_ON = verNum(BUILD) > 0 && /^https?:$/.test(location.protocol);
 const UPD_KEY = APP_KEY + ':upd';
-let updNew = null, updAt = 0, updBusy = false, updGoing = false;
+let updReady = 0, updAt = 0, updJob = null, updGoing = false;   // updReady — номер скачанной версии
 $('#ver').textContent = BUILD || '—';
-
-// «Посреди работы»: калькулятором пользовались в последние полторы минуты или открыто окно настроек.
-// Состояние калькулятора сохраняется после каждого нажатия, так что обновление ничего не теряет.
-window.appBusy = () => Date.now() - UI.lastKeyAt < 90000 || !sheet.hidden;
-function isBusy() {
-  const a = document.activeElement;
-  if (a && (a.matches('input, textarea, select') || a.isContentEditable)) return true;
-  try { return !!window.appBusy(); } catch (e) { return false; }
-}
 
 const updGet = () => { try { return JSON.parse(sessionStorage.getItem(UPD_KEY) || 'null'); } catch (e) { return null; } };
 const updPut = (v) => { try { if (v) sessionStorage.setItem(UPD_KEY, JSON.stringify(v)); else sessionStorage.removeItem(UPD_KEY); } catch (e) { /* нет хранилища */ } };
 
-async function updCheck(force) {
-  if (!UPD_ON || updBusy || updGoing || (!force && Date.now() - updAt < 60000) || navigator.onLine === false) return null;
-  updBusy = true; updAt = Date.now();
+async function updFetch(url, o, ms, read) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const tm = setTimeout(() => ctl && ctl.abort(), 9000);
-  let found = null;
+  const tm = setTimeout(() => ctl && ctl.abort(), ms);
+  try { return await read(await fetch(url, { ...o, signal: ctl ? ctl.signal : undefined })); } finally { clearTimeout(tm); }
+}
+// Номер версии на сайте: читаем только начало файла
+async function updHead(r) {
+  if (!r.ok && r.status !== 206) return 0;
+  if (!r.body || !r.body.getReader || typeof TextDecoder !== 'function') return verOf((await r.text()).slice(0, 16384));
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let txt = '';
+  while (txt.length < 16384 && !/name="app-build" content="[^"]*"/.test(txt)) {
+    const x = await rd.read();
+    if (x.done) break;
+    txt += dec.decode(x.value, { stream: true });
+  }
+  try { rd.cancel().catch(() => {}); } catch (e) { /* уже закрыт */ }
+  return verOf(txt);
+}
+async function updRun() {
   try {
     // ?upd=время — чтобы не получить старую копию из кэша браузера, GitHub Pages или офлайн-копии
-    const r = await fetch(location.pathname + '?upd=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-4095' }, signal: ctl ? ctl.signal : undefined });
-    let txt = '';
-    if (r.body && r.body.getReader && typeof TextDecoder === 'function') {
-      const rd = r.body.getReader(), dec = new TextDecoder();
-      while (txt.length < 16384) {
-        const x = await rd.read();
-        if (x.done) break;
-        txt += dec.decode(x.value, { stream: true });
-        if (/name="app-build" content="[^"]*"/.test(txt)) break;
-      }
-      try { rd.cancel(); } catch (e) { /* уже закрыт */ }
-    } else txt = (await r.text()).slice(0, 16384);
-    const m = (r.ok || r.status === 206) && txt.match(/name="app-build" content="([^"]+)"/);
-    if (m && m[1] !== BUILD && m[1] !== 'dev') { found = updNew = m[1]; updTick(); }
+    const n = await updFetch(location.pathname + '?upd=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-4095' } }, 9000, updHead);
+    if (n <= Math.max(verNum(BUILD), updReady)) return;
+    // ?v=номер — sw.js берёт страницу из сети и кладёт в офлайн-копию; без него она остаётся в кэше браузера
+    const got = await updFetch(location.pathname + '?v=' + n, { cache: 'reload' }, 60000, async (r) => { const t = await r.text(); return r.ok && /<\/html>\s*$/.test(t) ? verOf(t) : 0; });
+    if (got < n) return;
+    updReady = got;
+    if (document.visibilityState === 'hidden') updGo();
   } catch (e) { /* нет связи — проверим в следующий раз */ }
-  clearTimeout(tm); updBusy = false;
-  return found;
+}
+// Возвращает номер скачанной новой версии или 0
+async function updCheck(force) {
+  if (!UPD_ON || updGoing) return 0;
+  if (!updJob) {
+    if ((!force && Date.now() - updAt < 60000) || navigator.onLine === false) return updReady;
+    updAt = Date.now();
+    updJob = updRun().then(() => { updJob = null; });
+  }
+  await updJob;
+  return updReady;
 }
 
-function updTick() {
-  if (!updNew || updGoing) return;
-  const tried = updGet();
-  // защита от петли: если уже дважды за 10 минут пытались обновиться до этой сборки — только плашка
-  const looping = tried && tried.to === updNew && tried.n >= 2 && Date.now() - tried.at < 600000;
-  if (isBusy() || looping) updBar(true); else updGo();
-}
+function keepAll() { clearTimeout(saveTimer); saveState(); resSave(); }
 
+// Включить скачанную версию. Вызывается, только когда приложение свёрнуто
 function updGo() {
-  if (!updNew || updGoing) return;
+  if (!updReady || updGoing) return;
+  const was = updGet(), n = was && was.to === updReady && Date.now() - was.at < 600000 ? was.n : 0;
+  if (n >= 2) return;                  // защита от петли: дважды за 10 минут не вышло — ждём
   updGoing = true;
-  clearTimeout(saveTimer);
-  saveState();
-  const tried = updGet();
-  updPut({ to: updNew, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1 });
-  toast('Updating…', 2000);
-  setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(updNew) + location.hash), 600);
-}
-
-function updBar(on) {
-  let el = document.getElementById('updbar');
-  if (!on) { if (el) el.remove(); return; }
-  if (el) return;
-  el = document.createElement('div');
-  el.id = 'updbar';
-  el.setAttribute('role', 'status');
-  el.innerHTML = '<span><b>New version available</b><small>Takes a couple of seconds</small></span>'
-    + '<button type="button" class="btn" data-upd="go">Update</button>'
-    + '<button type="button" class="x" data-upd="x" aria-label="Later">✕</button>';
-  el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-upd]');
-    if (!b) return;
-    if (b.dataset.upd === 'go') updGo(); else { el.remove(); updNew = null; }
-  });
-  document.body.appendChild(el);
+  updPut({ to: updReady, at: Date.now(), n: n + 1 });
+  keepAll();
+  // с офлайн-копией сеть не нужна: новая версия уже в ней
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) location.reload();
+  else location.replace(location.pathname + '?v=' + updReady + location.hash);
+  // не перезагрузилось (система усыпила страницу) — попробуем в следующий раз
+  setTimeout(() => { updGoing = false; }, 15000);
 }
 
 $('#checkupd').addEventListener('click', async () => {
   if (!UPD_ON) { toast('Works on the website only'); return; }
   toast('Checking…', 1200);
-  const f = await updCheck(true);
-  if (!f) toast('This is the latest version');
+  const n = await updCheck(true);
+  toast(n ? 'Version ' + n + ' will start next time' : 'This is the latest version');
 });
 
 // ---------- работа без интернета ----------
@@ -186,9 +178,20 @@ function boot() {
   splashHide();
   buildKeys();
   lcd.init($('#lcd'));
-  const st = loadState();
-  openApp(st && UI.apps[st.app] ? st.app : 'menu');
   layoutCalc();
+  // первый запуск новой версии: повторяем нажатия и остаёмся на том же экране (92-resume.js)
+  const saved = store.get('state', null), r = UPDATED ? store.get('resume', null) : null;
+  store.del('resume');                 // до повтора: если он сорвётся, второй раз не пробуем
+  if (r && r.base && r.base.st && Array.isArray(r.log)) {
+    if (!resPlay(r, saved)) { location.reload(); return; }
+    if (r.sheet) sheet.hidden = false;
+  } else {
+    const st = applyState(saved);
+    openApp(st && UI.apps[st.app] ? st.app : 'menu');
+    resStart();
+  }
+  store.set('ran', BUILD);
+  redraw();
   let rz = 0;
   const relayout = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(layoutCalc); };
   window.addEventListener('resize', relayout);
@@ -196,12 +199,11 @@ function boot() {
   if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutCalc);
   setInterval(() => { UI.blink = !UI.blink; if (UI.sawCursor && sheet.hidden) redraw(); }, 500);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { clearTimeout(saveTimer); saveState(); } });
-  window.addEventListener('pagehide', () => { clearTimeout(saveTimer); saveState(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { keepAll(); updGo(); } });
+  window.addEventListener('pagehide', keepAll);
 
   if (UPD_ON) {
-    const was = updGet();
-    if (was && was.to === BUILD) { updPut(null); afterSplash(() => setTimeout(() => toast('Updated'), 300)); }
+    if (UPDATED) updPut(null);
     // убираем ?v=… из адреса после обновления
     if (/[?&]v=/.test(location.search) && history.replaceState) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* не страшно */ } }
     setTimeout(() => updCheck(true), 1500);
@@ -215,11 +217,10 @@ function boot() {
 boot();
 
 // для проверок (tools/check.js и tests/)
-window.__upd = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy };
+window.__upd = { get build() { return BUILD; }, get on() { return UPD_ON; }, get ready() { return updReady; }, check: () => updCheck(true), updated: UPDATED };
 window.__calc = {
   press, UI, S, mem, lcd,
   keys(list) { for (const id of String(list).trim().split(/\s+/)) if (id) press(id); },
   text() { redraw(); return lcd.log.slice(); },
-  idle() { UI.lastKeyAt = 0; },
   wipe() { saveOff = true; clearTimeout(saveTimer); try { localStorage.clear(); } catch (e) { /* нет хранилища */ } }
 };

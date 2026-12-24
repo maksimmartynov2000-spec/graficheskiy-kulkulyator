@@ -30,6 +30,8 @@ const ready = async (page) => {
   await page.waitForFunction(() => window.__calc && document.querySelector('.calc.ready'), null, { timeout: 10000 });
   await page.evaluate(() => window.__splash && window.__splash.skip());
 };
+// «свернули приложение»: Chromium без окна сам страницу не прячет (подробные проверки обновления — в tests/update.js)
+const hide = (page) => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
 const lastAnswer = (page) => page.evaluate(() => { const h = window.__calc.UI.apps.run.hist; const e = h[h.length - 1]; return e && e.val ? e.val.v : null; });
 
 // [имя, ширина, высота, наименьшая высота обычной клавиши, наименьшая высота клавиш F1–F6]
@@ -45,7 +47,7 @@ const VIEWS = [
   const browser = await chromium.launch();
 
   console.log('Вид:');
-  put('2026-01-01·aaaaaaaa');
+  put('1');
   for (const [name, w, h, minKey, minF] of VIEWS) {
     for (const scheme of ['light', 'dark']) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block' });
@@ -99,6 +101,7 @@ const VIEWS = [
     ok(await page.isVisible('#sheet'), 'открывается по кнопке «⋯»');
     await page.tap('[data-theme-set="dark"]');
     ok(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'тёмная тема включается');
+    ok(/Version 1\b/.test(await page.textContent('#sheet')), 'версия — «Version N»');
     await page.screenshot({ path: path.join(WORK, 'sheet.png') });
     await page.tap('#sheet-close');
     ok(!(await page.isVisible('#sheet')), 'закрывается');
@@ -125,30 +128,23 @@ const VIEWS = [
   {
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: 'block' });
     const page = await ctx.newPage();
-    put('2026-01-01·aaaaaaaa');
+    put('1');
     await page.goto(url);
     await ready(page);
     await page.waitForTimeout(2200); // первая проверка через 1,5 с
-    ok(await page.evaluate(() => window.__upd.on && window.__upd.found === null), 'та же сборка — ничего не происходит');
+    ok(await page.evaluate(() => window.__upd.on && window.__upd.ready === 0), 'та же сборка — ничего не происходит');
 
-    put('2026-01-02·bbbbbbbb');
-    await page.evaluate(() => { window.__calc.idle(); return window.__upd.check(); });
-    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-02·bbbbbbbb', null, { timeout: 5000 }).catch(() => {});
-    ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb', 'новая сборка, калькулятором не пользуются — обновилось само');
-    ok(!/[?&]v=/.test(page.url()), 'адрес после обновления чистый');
-
-    await ready(page);
     await page.evaluate(() => window.__calc.keys('MENU 1 2 ADD 2 EXE 9 9'));
-    put('2026-01-03·cccccccc');
-    await page.evaluate(() => window.__upd.check());
-    await page.waitForTimeout(500);
-    ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb', 'идёт работа — не перезагрузилось');
-    ok(await page.isVisible('#updbar'), 'показана плашка «Update»');
-    await page.screenshot({ path: path.join(WORK, 'updbar.png') });
-    await page.click('#updbar [data-upd="go"]');
-    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-03·cccccccc', null, { timeout: 5000 }).catch(() => {});
-    ok(await page.evaluate(() => window.__upd.build) === '2026-01-03·cccccccc', 'кнопка «Update» — обновилось');
-    await ready(page);
+    put('2');
+    ok(await page.evaluate(() => window.__upd.check()) === 2, 'вышла новая версия — скачана в фоне');
+    await page.waitForTimeout(300);
+    ok(await page.evaluate(() => window.__upd.build) === '1', 'пока калькулятор на экране, ничего не меняется');
+    ok(await page.evaluate(() => !document.querySelector('#updbar, #toast.on')), 'ни плашки, ни сообщений');
+    await hide(page);
+    await page.waitForFunction(() => window.__upd && window.__upd.build === '2', null, { timeout: 5000 }).catch(() => {});
+    ok(await page.evaluate(() => window.__upd.build) === '2', 'свернули — включилась новая версия');
+    ok(!/[?&]v=/.test(page.url()), 'адрес после обновления чистый');
+    ok(await page.evaluate(() => window.__splash.gone()), 'после обновления заставки нет');
     ok(await lastAnswer(page) === 4, 'история вычислений пережила обновление');
     ok(await page.evaluate(() => window.__calc.UI.apps.run.ed.root.join('')) === '99', 'набранное, но не вычисленное выражение тоже на месте');
     await ctx.close();
@@ -158,7 +154,7 @@ const VIEWS = [
   {
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: 'allow' });
     const page = await ctx.newPage();
-    put('2026-01-01·aaaaaaaa');
+    put('1');
     await page.goto(url);
     await ready(page);
     await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
@@ -171,14 +167,15 @@ const VIEWS = [
     await page.evaluate(() => window.__calc.keys('MENU 1 6 MUL 7 EXE')).catch(() => {});
     ok(await lastAnswer(page).catch(() => null) === 42, 'без сети считает: 6×7=42');
     await ctx.setOffline(false);
-    put('2026-01-05·eeeeeeee');
-    await page.evaluate(() => { window.__calc.idle(); return window.__upd.check(); });
-    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-05·eeeeeeee', null, { timeout: 8000 }).catch(() => {});
-    ok(await page.evaluate(() => window.__upd.build) === '2026-01-05·eeeeeeee', 'с офлайн-копией новая сборка тоже приходит');
+    put('5');
+    await page.evaluate(() => window.__upd.check());
+    await hide(page);
+    await page.waitForFunction(() => window.__upd && window.__upd.build === '5', null, { timeout: 8000 }).catch(() => {});
+    ok(await page.evaluate(() => window.__upd.build) === '5', 'с офлайн-копией новая сборка тоже приходит');
     await ctx.setOffline(true);
     await page.reload().catch(() => {});
     await ready(page).catch(() => {});
-    ok(await page.evaluate(() => window.__upd && window.__upd.build).catch(() => null) === '2026-01-05·eeeeeeee', 'и остаётся после перезапуска без сети');
+    ok(await page.evaluate(() => window.__upd && window.__upd.build).catch(() => null) === '5', 'и остаётся после перезапуска без сети');
     await ctx.close();
   }
 

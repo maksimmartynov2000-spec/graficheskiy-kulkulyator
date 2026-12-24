@@ -20,14 +20,25 @@
 <!--
   Графический калькулятор для учеников: учебная модель школьного графического калькулятора.
   Этот файл собран из исходников в src/ командой python3 tools/build.py — руками его не править.
-  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py,
-  а приложение сравнивает её со свежим index.html на сайте и обновляется само.
+  Номер версии (app-build) должен оставаться в самом начале файла: его ставит tools/stamp.py,
+  а приложение сравнивает его со свежим index.html на сайте и обновляется само.
 -->
 <style>
 /*@CSS@*/
 </style>
 </head>
 <body>
+<script>
+// Первый запуск новой версии — без заставки. Решаем до первого кадра: в прошлый раз работала другая версия
+// (ran), а у версий до 6-й такой записи не было, но память калькулятора (state) есть.
+(function () {
+  try {
+    var k = 'app-' + location.pathname.replace(/[^a-z0-9]+/gi, '-') + ':', ran = localStorage.getItem(k + 'ran');
+    var b = document.querySelector('meta[name="app-build"]').content;
+    if (ran ? JSON.parse(ran) !== b : localStorage.getItem(k + 'state')) document.documentElement.classList.add('upd');
+  } catch (e) { /* нет хранилища — обычный запуск */ }
+})();
+</script>
 <!-- Заставка: видна сразу, ещё до скрипта. Сцену раскладывает и анимирует splashRun(), убирает splashHide() (94-splash.js) —
      не раньше 10 секунд и после загрузки. -->
 <div id="splash" role="img" aria-label="Graphing Calculator — loading">

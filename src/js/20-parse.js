@@ -495,8 +495,8 @@ function fnOf(ast, name) {
   return (x) => { const sv = fv[ix]; fv[ix] = x; const y = f(); fv[ix] = sv; return y; };
 }
 const eqAst = (a) => (a.k === 'bin' && a.op === '=' ? { k: 'bin', op: '−', a: a.a, b: a.b } : a);
-const ran10 = () => Math.floor(Math.random() * 1e10) / 1e10;
-function ranNorm() { let u = 0; while (u === 0) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+const ran10 = () => Math.floor(rnd() * 1e10) / 1e10;
+function ranNorm() { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
 
 let yfnHook = () => null;             // задаётся в 65-func.js: (n) → функция от X или null
 
@@ -662,7 +662,7 @@ function evCall(n) {
       argc(2, 3);
       const a = int(0), b = int(1), k = A.length > 2 ? int(2) : 0;
       if (a > b || k < 0 || k > 999) fail('Argument ERROR');
-      const one = () => RI(a + Math.floor(Math.random() * (b - a + 1)));
+      const one = () => RI(a + Math.floor(rnd() * (b - a + 1)));
       return k ? new LList(Array.from({ length: k }, one)) : one();
     }
     case 'rannorm': {
@@ -676,7 +676,7 @@ function evCall(n) {
       argc(2, 3);
       const m = int(0), p = fl(1), k = A.length > 2 ? int(2) : 0;
       if (m < 1 || m > 100000 || p < 0 || p > 1 || k < 0 || k > 999) fail('Argument ERROR');
-      const one = () => { let c = 0; for (let i = 0; i < m; i++) if (Math.random() < p) c++; return RI(c); };
+      const one = () => { let c = 0; for (let i = 0; i < m; i++) if (rnd() < p) c++; return RI(c); };
       return k ? new LList(Array.from({ length: k }, one)) : one();
     }
     case 'ranlist': { argc(1); const k = int(0); if (k < 1 || k > 999) fail('Argument ERROR'); return new LList(Array.from({ length: k }, () => R(ran10(), null, true))); }
@@ -869,7 +869,7 @@ function compileAst(n) {
         case 'mod': { need(2); const a = c(0), b = c(1); return () => { const p = a(), q = b(); return q === 0 ? NaN : p - q * Math.floor(p / q); }; }
         case 'rndfix': { need(2); const a = c(0), b = c(1); return () => Number(a().toFixed(Math.max(0, Math.min(9, b())))); }
         case 'ran': return ran10;
-        case 'ranint': { need(2); const a = c(0), b = c(1); return () => { const p = a(), q = b(); return p + Math.floor(Math.random() * (q - p + 1)); }; }
+        case 'ranint': { need(2); const a = c(0), b = c(1); return () => { const p = a(), q = b(); return p + Math.floor(rnd() * (q - p + 1)); }; }
         case 'Pz': { need(1); const a = c(0); return () => normCdf(a()); }
         case 'Qz': { need(1); const a = c(0); return () => Math.abs(normCdf(a()) - 0.5); }
         case 'Rz': { need(1); const a = c(0); return () => 1 - normCdf(a()); }

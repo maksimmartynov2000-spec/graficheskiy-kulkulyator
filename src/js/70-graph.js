@@ -361,7 +361,7 @@ const graphApp = {
       case 'box1': case 'box2': case 'vline': case 'hline': case 'plot': case 'line1': case 'line2': case 'circ1': case 'circ2': {
         const d = { LEFT: [-1, 0], RIGHT: [1, 0], UP: [0, -1], DOWN: [0, 1] }[k.id];
         if (d) {
-          const now = Date.now();
+          const now = UI.clock;
           s.streak = now - (s.lastMove || 0) < 200 ? (s.streak || 0) + 1 : 0;
           s.lastMove = now;
           const step = s.streak > 14 ? 6 : s.streak > 5 ? 3 : 1;
