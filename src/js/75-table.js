@@ -67,7 +67,7 @@ const tableApp = {
     });
     this.c = Math.min(this.c, this.defs.length);
   },
-  value(r, c) { return c === 0 ? this.xs[r] : this.defs[c - 1].vals[r]; },
+  value(r, c) { return c === 0 ? this.xs[r] : lim(this.defs[c - 1].vals[r]); },
   rowDel() { if (this.xs.length > 1) { this.xs.splice(this.r, 1); this.r = Math.min(this.r, this.xs.length - 1); this.fill(); } this.menu.reset(); },
   rowIns(after) { this.xs.splice(this.r + after, 0, this.xs[this.r]); this.r += after; this.fill(); this.menu.reset(); },
   graph(connect) {
