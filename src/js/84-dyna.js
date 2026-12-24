@@ -185,6 +185,7 @@ const dynaApp = {
     if (this.run) this.run.playing = false;
   },
   tick() {
+    resEvent('*');
     if (UI.app !== this || this.mode !== 'run' || UI.off) { this.stop(); return; }
     if (UI.modals.length) return;      // открыто окно (Setup, сообщение) — ждём
     const r = this.run;

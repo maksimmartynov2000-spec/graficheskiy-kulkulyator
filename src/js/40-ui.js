@@ -28,7 +28,7 @@ const REPEAT_KEYS = new Set(['LEFT', 'RIGHT', 'UP', 'DOWN', 'DEL']);
 const UI = {
   shift: false, alpha: false, alock: false,
   app: null, appId: '', modals: [], off: false,
-  blink: true, lastKeyAt: 0, vib: true,
+  blink: true, clock: 0, vib: true,
   apps: {}
 };
 
@@ -255,10 +255,11 @@ function openApp(id, arg) {
   if (UI.app && UI.app !== app && UI.app.leave) UI.app.leave();
   UI.app = app; UI.appId = id;
   if (app.enter) app.enter(arg);
+  res.opened = true;
 }
 
 function press(id) {
-  UI.lastKeyAt = Date.now();
+  resEvent(id);
   UI.blink = true;
   if (UI.off) { if (id === 'AC') { UI.off = false; redraw(); } return; }
   if (id === 'SHIFT') { UI.shift = !UI.shift; redraw(); return; }
@@ -286,6 +287,7 @@ function press(id) {
   }
   redraw();
   saveSoon();
+  resCut();
 }
 
 function redraw() {
@@ -299,9 +301,10 @@ function redraw() {
 
 // Касание экрана: строка меню работает как F1–F6, остальное — на усмотрение режима
 function lcdTap(x, y) {
+  x = Math.round(x * 10) / 10; y = Math.round(y * 10) / 10;
   const top = UI.modals.length ? UI.modals[UI.modals.length - 1] : UI.app;
   if (y >= 192 && !(top && top.noFTap)) { press('F' + (Math.min(5, Math.floor(x / 64)) + 1)); return; }
-  if (top && top.tap) { UI.lastKeyAt = Date.now(); top.tap(x, y); redraw(); saveSoon(); }
+  if (top && top.tap) { resEvent('@' + x + ',' + y); top.tap(x, y); redraw(); saveSoon(); resCut(); }
 }
 
 // ---------- клавиши на странице ----------

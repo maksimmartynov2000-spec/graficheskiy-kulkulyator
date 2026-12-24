@@ -153,6 +153,8 @@ const runApp = {
     this.base = new FMenu(items);
     this.menu = this.base;
   },
+  // экран такой же, как сразу после входа в режим (см. 92-resume.js)
+  fresh() { return this.sel < 0 && this.ed.empty && this.menu === this.base && this.menu.depth === 1 && this.menu.top.page === 0; },
   setup() { return SETUP_RUN; },
   onSetup() { this.syncMode(); this.setBase(); },
 
@@ -326,7 +328,7 @@ const runApp = {
     lcd.fmenu(this.menu.labels());
   },
 
-  save() { return { hist: this.hist.slice(-30).map((e) => ({ row: e.row, math: e.math, kind: e.kind, val: e.val, mode: e.mode, frac: e.frac, form: e.form, err: e.err })), cur: this.ed ? this.ed.get() : [] }; },
+  save() { return { hist: this.hist.map((e) => ({ row: e.row, math: e.math, kind: e.kind, val: e.val, mode: e.mode, frac: e.frac, form: e.form, err: e.err })), cur: this.ed ? this.ed.get() : [] }; },
   load(st) {
     if (!st) return;
     this.hist = Array.isArray(st.hist) ? st.hist.filter((e) => e && Array.isArray(e.row)) : [];

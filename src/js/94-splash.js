@@ -261,16 +261,19 @@ function splashRun() {
   fade([title], 4.9); fade([sub], 5.2);
 }
 
+// Сразу после обновления заставки нет: класс upd ставит короткий скрипт в page.html, ещё до первого кадра
+const UPDATED = document.documentElement.classList.contains('upd');
+
 function splashStart() {
+  if (UPDATED) return;
   try { splashRun(); } catch (e) { /* без сцены заставка всё равно работает */ }
 }
 
 let splashGone = false;
-const splashWaiters = [];
-const afterSplash = (fn) => { if (splashGone) fn(); else splashWaiters.push(fn); };
 let splashFinish = () => {};
 function splashHide() {
   const el = document.getElementById('splash');
+  if (UPDATED) { splashGone = true; if (el) el.remove(); return; }
   const loaded = new Promise((r) => (document.readyState === 'complete' ? r() : window.addEventListener('load', r, { once: true })));
   const fonts = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
   const icon = new Promise((r) => { const im = new Image(); im.onload = im.onerror = r; im.src = 'icon-192.png'; });
@@ -283,7 +286,6 @@ function splashHide() {
       const reduce = fast || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
       setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), reduce ? 0 : 500); }, reduce ? 0 : 200);
     }
-    splashWaiters.splice(0).forEach((fn) => fn());
   };
   Promise.all([loaded, fonts, icon, minTime]).then(() => splashFinish(), () => splashFinish());
   // пропуск: после загрузки и не раньше 5-й секунды внизу появляется «Tap to start»; до этого касание ничего не делает

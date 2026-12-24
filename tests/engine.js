@@ -3,7 +3,7 @@ const { load, makeTok, makeRowStr, runner } = require('./lib');
 const core = load(['00-util.js', '10-num.js', '12-complex.js', '15-numeric.js', '20-parse.js'],
   ['G', 'S', 'mem', 'PRE', 'FNA', 'evalTokens', 'compileTokens', 'numRow', 'fmtNum', 'isNum', 'isL', 'isM', 'CalcError', 'setVar', 'RI',
     'scanRoots', 'scanExtrema', 'nInt', 'nDeriv', 'ratApprox', 'exactRow', 'normCdf', 'normInv',
-    'isCx', 'valRow', 'cxTakeHint', 'CX_POLAR', 'CX_RECT', 'cxText']);
+    'isCx', 'valRow', 'cxTakeHint', 'CX_POLAR', 'CX_RECT', 'cxText', 'rnd', 'rndSeed']);
 const { S, mem, evalTokens, compileTokens, numRow, isNum, isL, isM, CalcError } = core;
 const tok = makeTok(core), rs = makeRowStr(core);
 const t = runner();
@@ -438,6 +438,23 @@ C('InvNormCD(0.975)', '1.959963985');
   C('√~4', 'Non-Real ERROR');
   mem.ans = null;
   t.eq(core.cxText(evalTokens(tok('(1+2i)÷3')), 12), '0.333+0.667i', 'комплексное число в ячейке таблицы');
+}
+
+// случайные числа: повторяются от того же зерна, а сами распределены ровно — и подряд, и «первое число каждого нажатия»
+{
+  const ran = (seed, n) => { core.rndSeed(seed, n); return [1, 2, 3].map(() => evalTokens(tok('Ran# ')).v).join(); };
+  t.eq(ran(12345, 7), ran(12345, 7), 'Ran# от того же зерна те же');
+  t.eq(ran(12345, 7) !== ran(12345, 8) && ran(12345, 7) !== ran(12346, 7), true, 'Ran# другого нажатия и другого запуска другие');
+  const even = (next, what) => {
+    const N = 40000, bins = new Array(20).fill(0);
+    let sum = 0, prev = 0, cor = 0;
+    for (let i = 0; i < N; i++) { const v = next(i); if (!(v >= 0 && v < 1)) t.eq(v, '0…1', what); bins[Math.floor(v * 20)]++; sum += v; cor += (v - 0.5) * (prev - 0.5); prev = v; }
+    const chi = bins.reduce((s, b) => s + (b - N / 20) ** 2 / (N / 20), 0);
+    t.eq(Math.abs(sum / N - 0.5) < 0.008 && chi < 50 && Math.abs(cor / N * 12) < 0.03, true, what + ` (среднее ${sum / N}, χ² ${chi})`);
+  };
+  core.rndSeed(2026, 0);
+  even(() => core.rnd(), 'Ran#: ровно подряд');
+  even((i) => { core.rndSeed(2026, i); return core.rnd(); }, 'Ran#: ровно по нажатиям');
 }
 
 process.exit(t.done('Ядро') ? 1 : 0);

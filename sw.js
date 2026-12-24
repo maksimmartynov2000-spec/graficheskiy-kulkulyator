@@ -1,19 +1,24 @@
 // Работа без интернета: хранит копию страницы и значков.
 // Обычный запуск — сразу из копии (и тихо обновляем её из сети);
-// проверка обновления (?upd=…) всегда идёт в сеть; переход на новую сборку (?v=…) — из сети с запасным вариантом из копии.
+// проверка обновления (?upd=…) всегда идёт в сеть; скачивание новой версии (?v=…) — из сети в копию, запасной вариант — сама копия.
+// Номер версии в копии только растёт: сеть доставки GitHub Pages может ещё несколько минут отдавать прежнюю страницу.
 const CACHE = 'graph-calc-v2';
-const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const FILES = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all([c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))), fromNet(c)])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+const ver = (html) => { const m = /name="app-build" content="(\d+)"/.exec(html); return m ? Number(m[1]) : 0; };
 async function fromNet(cache) {
   const r = await fetch('./', { cache: 'no-store' });
-  if (r && r.ok) await cache.put('./', r.clone());
+  if (!r.ok) throw new Error('bad response');
+  const hit = await cache.match('./');
+  if (hit && ver(await hit.clone().text()) > ver(await r.clone().text())) return hit;
+  await cache.put('./', r.clone());
   return r;
 }
 async function page(e, fresh) {
@@ -24,9 +29,7 @@ async function page(e, fresh) {
     return hit;
   }
   try {
-    const r = await fromNet(cache);
-    if (r && r.ok) return r;
-    throw new Error('bad response');
+    return await fromNet(cache);
   } catch (err) {
     if (hit) return hit;
     throw err;

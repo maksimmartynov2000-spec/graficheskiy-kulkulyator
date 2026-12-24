@@ -43,8 +43,7 @@ const systemApp = {
       const b = (document.querySelector('meta[name="app-build"]') || {}).content || '';
       lcd.text(0, 24, 'Version');
       lcd.text(18, 72, 'Graphing Calculator');
-      lcd.text(18, 96, 'Build');
-      lcd.mini(18, 124, b, { px: 15 });
+      lcd.text(18, 96, 'Version ' + b);
       lcd.text(18, 168, 'Press:[EXIT]');
       return;
     }
