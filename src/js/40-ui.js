@@ -311,7 +311,7 @@ function lcdTap(x, y) {
 function buildKeys() {
   const cell = ([id, label, sh, al, cls], extra) =>
     `<div class="kc"><div class="lg${al ? '' : ' c'}"><span class="ls">${sh || ''}</span>${al ? `<span class="la">${al}</span>` : ''}</div>` +
-    `<button type="button" class="key ${cls || ''} ${extra || ''}" data-k="${id}" aria-label="${id}">${label}</button></div>`;
+    `<button type="button" class="key ${cls || ''} ${extra || ''}" data-k="${id}" aria-label="${id}">${label.includes('<sup') ? `<span>${label}</span>` : label}</button></div>`;
   document.getElementById('k-f').innerHTML = KEYS_F.map((k) => cell(k, 'f')).join('');
   const dpad = '<div class="dpad-cell"><div class="dpad">' + ['UP', 'DOWN', 'LEFT', 'RIGHT'].map((d) => `<button type="button" class="dp" data-k="${d}" aria-label="${d}"><i></i></button>`).join('') + '</div></div>';
   document.getElementById('k-nav').innerHTML = KEYS_NAV.slice(0, 4).map((k) => cell(k)).join('') + dpad + KEYS_NAV.slice(4).map((k) => cell(k)).join('');
@@ -381,50 +381,58 @@ function layoutCalc() {
   let cw, chh, full;
   if (!land) {
     // книжная: экран сверху, клавиши снизу. 8.9 ряда клавиш: F (0.9) + 2 + 2 + 4
-    const fit = (w) => {
-      const pad = Math.max(6, w * 0.026), bez = Math.max(5, w * 0.022);
-      const lcdW = w - 2 * pad - 2 * bez, lcdH = lcdW * LH / LW;
+    // k — доля ширины корпуса под экран: на планшете он чуть уже, зато клавиши крупнее
+    const fit = (w, k) => {
+      const b = Math.min(w, H * 0.5), pad = Math.max(6, b * 0.026), bez = Math.max(5, b * 0.022);
+      const lcdW = (w - 2 * pad - 2 * bez) * k, lcdH = lcdW * LH / LW;
       const fixed = 2 * pad + pad * 1.9 + lcdH + 2 * bez + 3;
-      return { pad, bez, fixed, rh: (H - fixed) / 8.9 };
+      return { pad, bez, fixed, sw: lcdW + 2 * bez, rh: (H - fixed) / 8.9 };
     };
-    cw = Math.min(W, H * 0.6);
-    let f = fit(cw);
-    if (f.rh < cw * 0.118) {          // низкое окно: уменьшаем корпус целиком
-      for (let i = 0; i < 30 && f.rh < cw * 0.118; i++) { cw *= 0.97; f = fit(cw); }
-    }
+    const tab = W >= 600, low = tab ? 0.09 : 0.118;
+    cw = tab ? W : Math.min(W, H * 0.6);
+    let k = 1, f = fit(cw, k);
+    while (tab && k > 0.78 && f.rh < cw * 0.118) f = fit(cw, k -= 0.01);
+    for (let i = 0; i < 40 && f.rh < cw * low; i++) { cw *= 0.97; f = fit(cw, k); }   // низкое окно: уменьшаем корпус целиком
     const rh = Math.min(f.rh, cw * 0.185);
     chh = f.fixed + rh * 8.9;
     full = cw >= W - 1 && chh >= H - 1;
-    set({ '--pad': f.pad, '--bez': f.bez, '--gap': Math.max(3, cw * 0.012), '--rh': rh, '--rh2': rh, width: cw, height: chh, '--rw': 'auto' });
+    set({ '--pad': f.pad, '--bez': f.bez, '--gap': Math.max(3, Math.min(cw * 0.012, 6.5)), '--rh': rh, '--rh2': rh, width: cw, height: chh, '--rw': 'auto', '--sw': f.sw, '--smax': ((cw - 2 * f.pad) / 6 - 6) * 0.25 });
   } else {
     // альбомная: слева экран, F1–F6 и блок курсора; справа остальные клавиши
     const pad = Math.max(6, Math.min(W, H) * 0.022), bez = Math.max(5, pad * 0.85);
     const gapX = pad * 1.4, head = pad * 1.9;
     const rhMin = Math.max(46, H * 0.12);
-    let lcdW = Math.min(W * 0.53, (H - 2 * pad - head - 2 * bez - 3 - 2.9 * rhMin) * LW / LH);
+    // правому блоку — почти столько же ширины, сколько левому: иначе на компьютере его клавиши узкие
+    let lcdW = Math.min(W * 0.53, (W - 2 * pad - gapX) / 1.92 - 2 * bez, (H - 2 * pad - head - 2 * bez - 3 - 2.9 * rhMin) * LW / LH);
     lcdW = Math.max(200, lcdW);
     const lcdH = lcdW * LH / LW;
     const leftW = lcdW + 2 * bez;
     const rw = Math.min(W - 2 * pad - gapX - leftW, leftW * 1.2, H * 1.1);
-    const rh2 = Math.min((H - 2 * pad) / 6, rw / 6 * 1.35);
-    const rh = Math.min((H - 2 * pad - head - lcdH - 2 * bez - 3) / 2.9, leftW / 6 * 1.05, rh2 * 1.12);
+    // оба блока одной высоты: верх и низ совпадают
+    const top = head + lcdH + 2 * bez + 3;
+    const all = Math.min(H - 2 * pad, rw * 1.35, top + 2.9 * leftW / 6 * 1.2);
+    const rh2 = all / 6, rh = (all - top) / 2.9;
     cw = 2 * pad + leftW + gapX + rw;
-    chh = Math.max(head + lcdH + 2 * bez + 3 + rh * 2.9, rh2 * 6) + 2 * pad;
+    chh = all + 2 * pad;
     full = cw >= W - 1 && chh >= H - 1;
-    set({ '--pad': pad, '--bez': bez, '--gap': Math.max(3, rw * 0.012), '--rh': rh, '--rh2': rh2, width: cw, height: chh, '--rw': rw.toFixed(2) + 'px' });
+    set({ '--pad': pad, '--bez': bez, '--gap': Math.max(3, rw * 0.012), '--rh': rh, '--rh2': rh2, width: cw, height: chh, '--rw': rw.toFixed(2) + 'px', '--sw': '100%', '--smax': (leftW / 6 - Math.max(3, rw * 0.012)) * 0.25 });
     calc.querySelector('.left').style.width = leftW.toFixed(2) + 'px';
   }
   if (!land) calc.querySelector('.left').style.width = '';
   calc.classList.toggle('full', full);
   calc.classList.add('ready');
-  // длинные подписи над клавишами ужимаем, чтобы не обрезались
+  // длинные подписи над клавишами сначала сужаем (до 0,78), потом уменьшаем, чтобы не обрезались
   for (const lg of calc.querySelectorAll('.lg')) {
-    lg.style.fontSize = '';
+    lg.style.fontSize = lg.style.transform = lg.style.width = '';
     let need = 0;
     for (const sp of lg.children) need += sp.getBoundingClientRect().width;
     need += lg.children.length > 1 && lg.children[1].textContent ? 3 : 0;
     const have = lg.clientWidth - 2;
-    if (need > have && have > 0) lg.style.fontSize = (parseFloat(getComputedStyle(lg).fontSize) * have / need * 0.97).toFixed(2) + 'px';
+    if (!(need > have && have > 0)) continue;
+    const s = have / need * 0.97, sx = Math.max(s, 0.78);
+    lg.style.transform = `scaleX(${sx.toFixed(3)})`;
+    lg.style.width = (100 / sx).toFixed(2) + '%';
+    if (s < sx) lg.style.fontSize = (parseFloat(getComputedStyle(lg).fontSize) * s / sx).toFixed(2) + 'px';
   }
   lcd.fit();
   redraw();

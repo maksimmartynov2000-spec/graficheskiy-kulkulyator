@@ -48,10 +48,10 @@ const memoryApp = {
       if (this.marks.has(it.name)) lcd.glyph('▶', 9, y + 12, 16, ink);
       lcd.text(18, y, it.name, { color: ink });
       const s = ':' + String(it.size).padStart(6, ' ');
-      lcd.text(LW - 4 - s.length * 18, y, s, { color: ink });
+      lcd.text(LW - 20 - s.length * 18, y, s, { color: ink });   // справа место для ▲ ▼
     }
     if (this.top > 0) lcd.glyph('▲', LW - 9, 34, 12, '#000');
-    if (this.top + 6 < items.length) lcd.glyph('▼', LW - 9, 34 + 12, 12, '#000');
+    if (this.top + 6 < items.length) lcd.glyph('▼', LW - 9, 184, 12, this.sel === this.top + 5 ? '#fff' : '#000');   // на выделенной строке — белая
     lcd.fmenu([{ l: 'SELECT', k: 'cmd' }, null, null, null, null, { l: 'DELETE', k: 'cmd' }]);
   }
 };

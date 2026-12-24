@@ -204,6 +204,16 @@ const { open } = require('./web');
   eq(await ev(() => window.__calc.UI.apps.table.defs[1].vals[0]), -4, "таблица: Y'1(−2) = −4 для x²−2");
   await K('SHIFT MENU DOWN F2 EXIT');
 
+  // ---------- диапазон: 1ᴇ100 и больше ----------
+  await K('MENU 7 F2 F1 1 0 POW XTT EXE F5 9 9 EXE 1 0 1 EXE 1 EXE EXIT F6');
+  await has('ERROR', 'таблица 10^x: при X = 100 — ERROR');
+  eq(await ev(() => [0, 1, 2].map((r) => { const v = window.__calc.UI.apps.table.value(r, 1); return Number.isFinite(v) ? v : 'ERROR'; }).join()), '1e+99,ERROR,ERROR', 'таблица 10^x: 99, 100, 101');
+  await K('DOWN RIGHT MENU 5 F6 SHIFT F1 RIGHT LEFT SHIFT F5 F6 F1 1 0 0 EXE');
+  eq(await ev(() => window.__calc.text().length > 0), true, 'график 10^x и Y-CAL при X = 100 экран не роняют');
+  await K('EXIT EXIT EXIT EXIT MENU 1 AC 1 EXP 9 9 MUL 1 0 EXE');
+  await has('Ma ERROR', 'Run: 1ᴇ99×10 → Ma ERROR');
+  await K('EXIT AC MENU 7 F5 1 EXE 5 EXE 1 EXE EXIT F2 F1 EXIT');
+
   // ---------- правка ввода: CLIP, PASTE, UNDO ----------
   await K('MENU 1 AC 1 2 ADD 3 SHIFT 8 LEFT LEFT F1 SHIFT 9 EXE');
   near(await ans(), 12 + 3 + 3, 'CLIP/PASTE: «+3» скопировано и вставлено');
@@ -220,6 +230,15 @@ const { open } = require('./web');
   // ---------- Memory ----------
   await K('MENU TAN');
   await has('Main Memory', 'режим Memory открывается');
+  // ▼ «есть ещё строки» — внизу справа, отдельно от чисел; под заголовком её нет. Считаем тёмные точки в полосе у правого края
+  const dark = (y, h) => c.page.evaluate(([y, h]) => { window.__calc.text(); const v = document.getElementById('lcd'), k = v.width / 384, d = v.getContext('2d').getImageData(366 * k, y * k, 17 * k, h * k).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 90) n++; return n; }, [y, h]);
+  eq(await dark(26, 20), 0, 'Memory: под заголовком стрелки ▼ нет');
+  eq(await dark(178, 12) > 5, true, 'Memory: ▼ внизу экрана');
+  eq(await dark(100, 70), 0, 'Memory: числа не заходят на место стрелок');
+  await K('DOWN DOWN DOWN DOWN DOWN');
+  const all = 17 * 12 * await ev(() => (document.getElementById('lcd').width / 384) ** 2), black = await dark(178, 12);
+  eq(black > all * 0.5 && black < all - 5, true, 'Memory: ▼ видна и на выделенной строке');
+  await K('UP UP UP UP UP');
   await K('F6 F1');
   eq(await ev(() => Object.keys(window.__calc.mem.vars).length), 0, 'Memory: ALPHA MEM удаляется');
 

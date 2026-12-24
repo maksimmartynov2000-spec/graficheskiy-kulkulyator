@@ -616,7 +616,7 @@ const graphApp = {
     lcd.unclip();
 
     // состояние
-    const fmt = (v) => (Number.isFinite(v) ? fmtFit(v, 13) : 'ERROR');
+    const fmt = (v) => (Number.isFinite(v = lim(v)) ? fmtFit(v, 13) : 'ERROR');
     if (s.st === 'trace' || s.st === 'tangent' || s.st === 'normal' || s.st === 'intLo' || s.st === 'intHi') {
       const tr = s.tr, p = this.point(tr), fn = mem.fn[s.fns[tr.k]];
       this.caption(tr.k);

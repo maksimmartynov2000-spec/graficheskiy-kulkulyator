@@ -301,7 +301,7 @@ function recGraph(tb, kind, useSum) {
         }
       } finally { S.drawType = sv; }
       lcd.unclip();
-      const fmt = (v) => (Number.isFinite(v) ? fmtFit(v, 12) : 'ERROR');
+      const fmt = (v) => (Number.isFinite(v = lim(v)) ? fmtFit(v, 12) : 'ERROR');
       if (this.tr) {
         const s = series[this.tr.s], p = s.pts[this.tr.r];
         if (Number.isFinite(p[1])) drawPointer(X2P(p[0]), Y2P(p[1]), s.color);
@@ -549,7 +549,7 @@ const recurApp = {
       for (let rr = 0; rr < 5; rr++) {
         const r = tb.top + rr;
         if (r >= col.vals.length) break;
-        const v = col.vals[r], s = Number.isFinite(v) ? fmtFit(v, 5) : 'ERROR';
+        const v = lim(col.vals[r]), s = Number.isFinite(v) ? fmtFit(v, 5) : 'ERROR';
         const yy = 48 + rr * 24, on = r === tb.r && ci === tb.c;
         if (on) lcd.rect(x + 1, yy, CWD - 2, 24, HILITE);
         lcd.text(x + CWD - 4 - [...s].length * 18, yy, s, { color: on ? '#fff' : '#000' });
@@ -558,7 +558,7 @@ const recurApp = {
     });
     lcd.line(0, 47.5, LW, 47.5, '#000', 1);
     lcd.line(0, 168.5, LW, 168.5, '#000', 1);
-    const v = tb.cols[tb.c].vals[tb.r], s = Number.isFinite(v) ? fmtNum(v) : 'ERROR';
+    const v = lim(tb.cols[tb.c].vals[tb.r]), s = Number.isFinite(v) ? fmtNum(v) : 'ERROR';
     lcd.text(LW - 4 - [...s].length * 18, 169, s);
     lcd.fmenu(this.tmenu.labels());
   },

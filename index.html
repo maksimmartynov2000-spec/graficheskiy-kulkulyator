@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="6">
+<meta name="app-build" content="7">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#d9dde3" media="(prefers-color-scheme: light)">
@@ -185,6 +185,7 @@
   .more svg { width: calc(var(--pad) * 2); height: calc(var(--pad) * 2); min-width: 20px; min-height: 20px; fill: currentColor; }
   .screen {
     flex: none;
+    width: var(--sw, 100%); align-self: center;   /* F1–F6 той же ширины: они стоят под строкой меню экрана */
     background: var(--bezel);
     border-radius: calc(var(--bez) * 1.1);
     padding: var(--bez);
@@ -194,7 +195,7 @@
 
   /* ---------- клавиши ---------- */
   .frow, .nav, .fn, .numpad { display: grid; flex: none; }
-  .frow { grid-template-columns: repeat(6, 1fr); height: calc(var(--rh) * .9); padding: 0 var(--bez); margin-top: calc(var(--gap) * .6); }
+  .frow { grid-template-columns: repeat(6, 1fr); height: calc(var(--rh) * .9); padding: 0 var(--bez); width: var(--sw, 100%); align-self: center; margin-top: calc(var(--gap) * .6); }
   .nav { grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(2, var(--rh)); }
   .fn { grid-template-columns: repeat(6, 1fr); grid-auto-rows: var(--rh2); }
   .numpad { grid-template-columns: repeat(5, 1fr); grid-auto-rows: var(--rh2); }
@@ -204,9 +205,9 @@
   .lg {
     display: flex; justify-content: space-between; align-items: flex-end; gap: 2px;
     height: calc(var(--kh) * .27); min-height: 10px;
-    font-size: calc(var(--kh) * .2); line-height: 1; font-weight: 700; white-space: nowrap;
+    font-size: max(calc(var(--kh) * .2), min(9.5px, calc(var(--kh) * .24))); line-height: 1; font-weight: 700; white-space: nowrap;
     padding: 0 1px calc(var(--kh) * .03);
-    overflow: hidden;
+    transform-origin: 0 100%; flex: none;
   }
   .nav { --kh: var(--rh); }
   .frow { --kh: calc(var(--rh) * .9); }
@@ -232,7 +233,7 @@
     position: relative;
     top: 0;
   }
-  .key sup { font-size: .68em; line-height: 0; position: relative; top: -.1em; }
+  .key sup { font-size: .68em; line-height: 0; }
   .key.on, .dp.on { filter: brightness(.78); }
   .key.on { top: calc(var(--kh) * .035); box-shadow: 0 calc(var(--kh) * .01) 0 var(--key-edge); }
   .key.f { border-radius: calc(var(--kh) * .1); font-size: calc(var(--kh) * .25); }
@@ -243,7 +244,7 @@
   .key.op { font-size: calc(var(--kh) * .4); font-weight: 500; }
   .key.del { background: linear-gradient(180deg, var(--del-a), var(--del-b)); box-shadow: 0 calc(var(--kh) * .045) 0 var(--del-edge), 0 calc(var(--kh) * .07) calc(var(--kh) * .08) rgba(0, 0, 0, .28); font-size: calc(var(--kh) * .27); }
   .key.exe { background: linear-gradient(180deg, var(--exe-a), var(--exe-b)); box-shadow: 0 calc(var(--kh) * .045) 0 var(--exe-edge), 0 calc(var(--kh) * .07) calc(var(--kh) * .08) rgba(0, 0, 0, .28); font-size: calc(var(--kh) * .3); }
-  .key.sm { font-size: calc(var(--kh) * .23); }
+  .key.sm { font-size: min(calc(var(--kh) * .23), var(--smax, 99px)); }   /* ALPHA и MENU не касаются краёв */
   .key svg { height: 52%; width: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* крестовина */
@@ -662,8 +663,17 @@ const r15 = (x) => (x === 0 || !Number.isFinite(x) ? x : Number(x.toPrecision(15
 const isCx = (a) => !!a && a.cx === true;                 // комплексное число (см. 12-complex.js)
 const isNum = (a) => !!a && typeof a === 'object' && typeof a.v === 'number' && !a.cx;
 
+// Диапазон калькулятора: от 1ᴇ100 по модулю — вне диапазона (NaN → Ma ERROR), меньше 1ᴇ−99 — ноль
+function lim(v) {
+  const a = Math.abs(v);
+  if ((a < 9e99 && a > 2e-99) || a === 0) return v;
+  const q = r15(a);
+  return q >= 1e100 ? NaN : q < 1e-99 ? 0 : v;
+}
+
 // Результат «не точной» функции: целые значения от точных аргументов остаются точными (log 100 = 2)
 function RF(v, exactIn, dec) {
+  v = lim(v);
   if (!Number.isFinite(v)) fail('Ma ERROR');
   if (exactIn) {
     const q = r15(v);
@@ -733,7 +743,7 @@ function numFromLiteral(mant, exp) {
   if (ip === '' && fp === '') { ip = '1'; }         // «ᴇ3» = 1×10³
   const digits = (ip + fp).replace(/^0+/, '') || '0';
   const e = (exp || 0) - fp.length;
-  const v = Number((ip || '0') + (fp ? '.' + fp : '') + 'e' + (exp || 0));
+  const v = lim(Number((ip || '0') + (fp ? '.' + fp : '') + 'e' + (exp || 0)));
   if (!Number.isFinite(v)) fail('Ma ERROR');
   let ex = null;
   if (digits.length <= 15) {
@@ -3375,7 +3385,7 @@ function lcdTap(x, y) {
 function buildKeys() {
   const cell = ([id, label, sh, al, cls], extra) =>
     `<div class="kc"><div class="lg${al ? '' : ' c'}"><span class="ls">${sh || ''}</span>${al ? `<span class="la">${al}</span>` : ''}</div>` +
-    `<button type="button" class="key ${cls || ''} ${extra || ''}" data-k="${id}" aria-label="${id}">${label}</button></div>`;
+    `<button type="button" class="key ${cls || ''} ${extra || ''}" data-k="${id}" aria-label="${id}">${label.includes('<sup') ? `<span>${label}</span>` : label}</button></div>`;
   document.getElementById('k-f').innerHTML = KEYS_F.map((k) => cell(k, 'f')).join('');
   const dpad = '<div class="dpad-cell"><div class="dpad">' + ['UP', 'DOWN', 'LEFT', 'RIGHT'].map((d) => `<button type="button" class="dp" data-k="${d}" aria-label="${d}"><i></i></button>`).join('') + '</div></div>';
   document.getElementById('k-nav').innerHTML = KEYS_NAV.slice(0, 4).map((k) => cell(k)).join('') + dpad + KEYS_NAV.slice(4).map((k) => cell(k)).join('');
@@ -3445,50 +3455,58 @@ function layoutCalc() {
   let cw, chh, full;
   if (!land) {
     // книжная: экран сверху, клавиши снизу. 8.9 ряда клавиш: F (0.9) + 2 + 2 + 4
-    const fit = (w) => {
-      const pad = Math.max(6, w * 0.026), bez = Math.max(5, w * 0.022);
-      const lcdW = w - 2 * pad - 2 * bez, lcdH = lcdW * LH / LW;
+    // k — доля ширины корпуса под экран: на планшете он чуть уже, зато клавиши крупнее
+    const fit = (w, k) => {
+      const b = Math.min(w, H * 0.5), pad = Math.max(6, b * 0.026), bez = Math.max(5, b * 0.022);
+      const lcdW = (w - 2 * pad - 2 * bez) * k, lcdH = lcdW * LH / LW;
       const fixed = 2 * pad + pad * 1.9 + lcdH + 2 * bez + 3;
-      return { pad, bez, fixed, rh: (H - fixed) / 8.9 };
+      return { pad, bez, fixed, sw: lcdW + 2 * bez, rh: (H - fixed) / 8.9 };
     };
-    cw = Math.min(W, H * 0.6);
-    let f = fit(cw);
-    if (f.rh < cw * 0.118) {          // низкое окно: уменьшаем корпус целиком
-      for (let i = 0; i < 30 && f.rh < cw * 0.118; i++) { cw *= 0.97; f = fit(cw); }
-    }
+    const tab = W >= 600, low = tab ? 0.09 : 0.118;
+    cw = tab ? W : Math.min(W, H * 0.6);
+    let k = 1, f = fit(cw, k);
+    while (tab && k > 0.78 && f.rh < cw * 0.118) f = fit(cw, k -= 0.01);
+    for (let i = 0; i < 40 && f.rh < cw * low; i++) { cw *= 0.97; f = fit(cw, k); }   // низкое окно: уменьшаем корпус целиком
     const rh = Math.min(f.rh, cw * 0.185);
     chh = f.fixed + rh * 8.9;
     full = cw >= W - 1 && chh >= H - 1;
-    set({ '--pad': f.pad, '--bez': f.bez, '--gap': Math.max(3, cw * 0.012), '--rh': rh, '--rh2': rh, width: cw, height: chh, '--rw': 'auto' });
+    set({ '--pad': f.pad, '--bez': f.bez, '--gap': Math.max(3, Math.min(cw * 0.012, 6.5)), '--rh': rh, '--rh2': rh, width: cw, height: chh, '--rw': 'auto', '--sw': f.sw, '--smax': ((cw - 2 * f.pad) / 6 - 6) * 0.25 });
   } else {
     // альбомная: слева экран, F1–F6 и блок курсора; справа остальные клавиши
     const pad = Math.max(6, Math.min(W, H) * 0.022), bez = Math.max(5, pad * 0.85);
     const gapX = pad * 1.4, head = pad * 1.9;
     const rhMin = Math.max(46, H * 0.12);
-    let lcdW = Math.min(W * 0.53, (H - 2 * pad - head - 2 * bez - 3 - 2.9 * rhMin) * LW / LH);
+    // правому блоку — почти столько же ширины, сколько левому: иначе на компьютере его клавиши узкие
+    let lcdW = Math.min(W * 0.53, (W - 2 * pad - gapX) / 1.92 - 2 * bez, (H - 2 * pad - head - 2 * bez - 3 - 2.9 * rhMin) * LW / LH);
     lcdW = Math.max(200, lcdW);
     const lcdH = lcdW * LH / LW;
     const leftW = lcdW + 2 * bez;
     const rw = Math.min(W - 2 * pad - gapX - leftW, leftW * 1.2, H * 1.1);
-    const rh2 = Math.min((H - 2 * pad) / 6, rw / 6 * 1.35);
-    const rh = Math.min((H - 2 * pad - head - lcdH - 2 * bez - 3) / 2.9, leftW / 6 * 1.05, rh2 * 1.12);
+    // оба блока одной высоты: верх и низ совпадают
+    const top = head + lcdH + 2 * bez + 3;
+    const all = Math.min(H - 2 * pad, rw * 1.35, top + 2.9 * leftW / 6 * 1.2);
+    const rh2 = all / 6, rh = (all - top) / 2.9;
     cw = 2 * pad + leftW + gapX + rw;
-    chh = Math.max(head + lcdH + 2 * bez + 3 + rh * 2.9, rh2 * 6) + 2 * pad;
+    chh = all + 2 * pad;
     full = cw >= W - 1 && chh >= H - 1;
-    set({ '--pad': pad, '--bez': bez, '--gap': Math.max(3, rw * 0.012), '--rh': rh, '--rh2': rh2, width: cw, height: chh, '--rw': rw.toFixed(2) + 'px' });
+    set({ '--pad': pad, '--bez': bez, '--gap': Math.max(3, rw * 0.012), '--rh': rh, '--rh2': rh2, width: cw, height: chh, '--rw': rw.toFixed(2) + 'px', '--sw': '100%', '--smax': (leftW / 6 - Math.max(3, rw * 0.012)) * 0.25 });
     calc.querySelector('.left').style.width = leftW.toFixed(2) + 'px';
   }
   if (!land) calc.querySelector('.left').style.width = '';
   calc.classList.toggle('full', full);
   calc.classList.add('ready');
-  // длинные подписи над клавишами ужимаем, чтобы не обрезались
+  // длинные подписи над клавишами сначала сужаем (до 0,78), потом уменьшаем, чтобы не обрезались
   for (const lg of calc.querySelectorAll('.lg')) {
-    lg.style.fontSize = '';
+    lg.style.fontSize = lg.style.transform = lg.style.width = '';
     let need = 0;
     for (const sp of lg.children) need += sp.getBoundingClientRect().width;
     need += lg.children.length > 1 && lg.children[1].textContent ? 3 : 0;
     const have = lg.clientWidth - 2;
-    if (need > have && have > 0) lg.style.fontSize = (parseFloat(getComputedStyle(lg).fontSize) * have / need * 0.97).toFixed(2) + 'px';
+    if (!(need > have && have > 0)) continue;
+    const s = have / need * 0.97, sx = Math.max(s, 0.78);
+    lg.style.transform = `scaleX(${sx.toFixed(3)})`;
+    lg.style.width = (100 / sx).toFixed(2) + '%';
+    if (s < sx) lg.style.fontSize = (parseFloat(getComputedStyle(lg).fontSize) * s / sx).toFixed(2) + 'px';
   }
   lcd.fit();
   redraw();
@@ -5371,7 +5389,7 @@ const graphApp = {
     lcd.unclip();
 
     // состояние
-    const fmt = (v) => (Number.isFinite(v) ? fmtFit(v, 13) : 'ERROR');
+    const fmt = (v) => (Number.isFinite(v = lim(v)) ? fmtFit(v, 13) : 'ERROR');
     if (s.st === 'trace' || s.st === 'tangent' || s.st === 'normal' || s.st === 'intLo' || s.st === 'intHi') {
       const tr = s.tr, p = this.point(tr), fn = mem.fn[s.fns[tr.k]];
       this.caption(tr.k);
@@ -5524,7 +5542,7 @@ const tableApp = {
     });
     this.c = Math.min(this.c, this.defs.length);
   },
-  value(r, c) { return c === 0 ? this.xs[r] : this.defs[c - 1].vals[r]; },
+  value(r, c) { return c === 0 ? this.xs[r] : lim(this.defs[c - 1].vals[r]); },
   rowDel() { if (this.xs.length > 1) { this.xs.splice(this.r, 1); this.r = Math.min(this.r, this.xs.length - 1); this.fill(); } this.menu.reset(); },
   rowIns(after) { this.xs.splice(this.r + after, 0, this.xs[this.r]); this.r += after; this.fill(); this.menu.reset(); },
   graph(connect) {
@@ -7872,7 +7890,7 @@ function recGraph(tb, kind, useSum) {
         }
       } finally { S.drawType = sv; }
       lcd.unclip();
-      const fmt = (v) => (Number.isFinite(v) ? fmtFit(v, 12) : 'ERROR');
+      const fmt = (v) => (Number.isFinite(v = lim(v)) ? fmtFit(v, 12) : 'ERROR');
       if (this.tr) {
         const s = series[this.tr.s], p = s.pts[this.tr.r];
         if (Number.isFinite(p[1])) drawPointer(X2P(p[0]), Y2P(p[1]), s.color);
@@ -8120,7 +8138,7 @@ const recurApp = {
       for (let rr = 0; rr < 5; rr++) {
         const r = tb.top + rr;
         if (r >= col.vals.length) break;
-        const v = col.vals[r], s = Number.isFinite(v) ? fmtFit(v, 5) : 'ERROR';
+        const v = lim(col.vals[r]), s = Number.isFinite(v) ? fmtFit(v, 5) : 'ERROR';
         const yy = 48 + rr * 24, on = r === tb.r && ci === tb.c;
         if (on) lcd.rect(x + 1, yy, CWD - 2, 24, HILITE);
         lcd.text(x + CWD - 4 - [...s].length * 18, yy, s, { color: on ? '#fff' : '#000' });
@@ -8129,7 +8147,7 @@ const recurApp = {
     });
     lcd.line(0, 47.5, LW, 47.5, '#000', 1);
     lcd.line(0, 168.5, LW, 168.5, '#000', 1);
-    const v = tb.cols[tb.c].vals[tb.r], s = Number.isFinite(v) ? fmtNum(v) : 'ERROR';
+    const v = lim(tb.cols[tb.c].vals[tb.r]), s = Number.isFinite(v) ? fmtNum(v) : 'ERROR';
     lcd.text(LW - 4 - [...s].length * 18, 169, s);
     lcd.fmenu(this.tmenu.labels());
   },
@@ -10370,10 +10388,10 @@ const memoryApp = {
       if (this.marks.has(it.name)) lcd.glyph('▶', 9, y + 12, 16, ink);
       lcd.text(18, y, it.name, { color: ink });
       const s = ':' + String(it.size).padStart(6, ' ');
-      lcd.text(LW - 4 - s.length * 18, y, s, { color: ink });
+      lcd.text(LW - 20 - s.length * 18, y, s, { color: ink });   // справа место для ▲ ▼
     }
     if (this.top > 0) lcd.glyph('▲', LW - 9, 34, 12, '#000');
-    if (this.top + 6 < items.length) lcd.glyph('▼', LW - 9, 34 + 12, 12, '#000');
+    if (this.top + 6 < items.length) lcd.glyph('▼', LW - 9, 184, 12, this.sel === this.top + 5 ? '#fff' : '#000');   // на выделенной строке — белая
     lcd.fmenu([{ l: 'SELECT', k: 'cmd' }, null, null, null, null, { l: 'DELETE', k: 'cmd' }]);
   }
 };

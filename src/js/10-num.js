@@ -131,8 +131,17 @@ const r15 = (x) => (x === 0 || !Number.isFinite(x) ? x : Number(x.toPrecision(15
 const isCx = (a) => !!a && a.cx === true;                 // комплексное число (см. 12-complex.js)
 const isNum = (a) => !!a && typeof a === 'object' && typeof a.v === 'number' && !a.cx;
 
+// Диапазон калькулятора: от 1ᴇ100 по модулю — вне диапазона (NaN → Ma ERROR), меньше 1ᴇ−99 — ноль
+function lim(v) {
+  const a = Math.abs(v);
+  if ((a < 9e99 && a > 2e-99) || a === 0) return v;
+  const q = r15(a);
+  return q >= 1e100 ? NaN : q < 1e-99 ? 0 : v;
+}
+
 // Результат «не точной» функции: целые значения от точных аргументов остаются точными (log 100 = 2)
 function RF(v, exactIn, dec) {
+  v = lim(v);
   if (!Number.isFinite(v)) fail('Ma ERROR');
   if (exactIn) {
     const q = r15(v);
@@ -202,7 +211,7 @@ function numFromLiteral(mant, exp) {
   if (ip === '' && fp === '') { ip = '1'; }         // «ᴇ3» = 1×10³
   const digits = (ip + fp).replace(/^0+/, '') || '0';
   const e = (exp || 0) - fp.length;
-  const v = Number((ip || '0') + (fp ? '.' + fp : '') + 'e' + (exp || 0));
+  const v = lim(Number((ip || '0') + (fp ? '.' + fp : '') + 'e' + (exp || 0)));
   if (!Number.isFinite(v)) fail('Ma ERROR');
   let ex = null;
   if (digits.length <= 15) {

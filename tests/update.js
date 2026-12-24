@@ -8,9 +8,10 @@ const path = require('path');
 const { serve, ROOT, WORK } = require('./web');
 
 const SITE = path.join(WORK, 'upd-site');
+const FROM = path.resolve(process.argv[3] || ROOT);                // третий аргумент — другая папка сайта, чтобы проверить прежнюю версию
 fs.mkdirSync(SITE, { recursive: true });
-for (const f of fs.readdirSync(ROOT)) if (/\.(js|png|webmanifest)$/.test(f)) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
-const SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+for (const f of fs.readdirSync(FROM)) if (/\.(js|png|webmanifest)$/.test(f)) fs.copyFileSync(path.join(FROM, f), path.join(SITE, f));
+const SRC = fs.readFileSync(path.join(FROM, 'index.html'), 'utf8');
 const put = (n, edit) => { const h = SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + n); fs.writeFileSync(path.join(SITE, 'index.html'), edit ? edit(h) : h); };
 
 // [что на экране, нажатия]
@@ -200,6 +201,29 @@ const SCREENS = [
     await ctx.close();
   }
 
+  // ---------- копию на устройстве стёрли: при открытии с интернетом восстанавливается сама ----------
+  {
+    put(600);
+    const { ctx, page, errs } = await fresh();
+    await page.goto(url); await ready(page); await skip(page); await ctl(page);
+    const NEED = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+    const lost = () => page.evaluate(async (need) => { const o = []; for (const f of need) if (!await caches.match(f)) o.push(f); return o.join(' '); }, NEED);
+    const heal = async (what) => {
+      await page.reload(); await ready(page);
+      for (let i = 0; i < 20 && await lost(); i++) await page.waitForTimeout(100);
+      ok(await lost() === '', `${what} — копия восстановилась целиком (нет: ${await lost()})`);
+    };
+    await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+    await heal('стёрли всю копию');
+    await page.evaluate(async () => { for (const k of await caches.keys()) { const c = await caches.open(k); await c.delete('icon-512.png'); await c.delete('manifest.webmanifest'); } });
+    await heal('стёрли часть файлов');
+    await ctx.setOffline(true);
+    await page.reload(); await ready(page);
+    ok(await build(page) === '600', 'после восстановления открывается без сети');
+    ok(!errs.length, 'без ошибок ' + errs.join('; '));
+    await ctx.close();
+  }
+
   // ---------- переход с прежней версии (дата вместо номера, плашка): настоящая страница из истории ----------
   {
     let old = null;
@@ -210,7 +234,7 @@ const SCREENS = [
       await page.goto(url); await ready(page); await skip(page); await ctl(page);
       await page.evaluate(() => window.__calc.keys('MENU 1 7 MUL 6 EXE 5 STO ALPHA XTT EXE SHIFT MUL 1 COMMA 2 SHIFT DIV STO SHIFT 1 1 EXE EXIT 9 9'));
       await page.waitForTimeout(700);
-      put(6); fs.copyFileSync(path.join(ROOT, 'sw.js'), path.join(SITE, 'sw.js'));
+      put(6); fs.copyFileSync(path.join(FROM, 'sw.js'), path.join(SITE, 'sw.js'));
       await page.evaluate(() => { window.__calc.idle(); return window.__upd.check(); });
       ok(await toBuild(page, 6) === '6', 'прежняя версия перешла на 6-ю');
       await ready(page);

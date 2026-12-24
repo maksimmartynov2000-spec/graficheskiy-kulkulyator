@@ -38,6 +38,17 @@ async function page(e, fresh) {
   }
 }
 
+// Значки или описание приложения с устройства стёрли (место кончилось, очистка данных) — докачиваем при открытии с интернетом.
+// Саму страницу возвращает page(): без копии она берётся из сети и сразу сохраняется.
+async function repair() {
+  const cache = await caches.open(CACHE);
+  await Promise.all(FILES.map(async (f) => {
+    if (await cache.match(f)) return;
+    const r = await fetch(new Request(f, { cache: 'reload' }));
+    if (r.ok) await cache.put(f, r);
+  }));
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -46,7 +57,12 @@ self.addEventListener('fetch', (e) => {
   if (url.searchParams.has('upd')) return;
   const scope = new URL('./', self.location.href).pathname;
   const isPage = req.mode === 'navigate' || url.pathname === scope || url.pathname === scope + 'index.html';
-  if (isPage) { e.respondWith(page(e, url.searchParams.has('v'))); return; }
+  if (isPage) {
+    const answer = page(e, url.searchParams.has('v'));
+    e.respondWith(answer);
+    if (req.mode === 'navigate') e.waitUntil(answer.then(repair).catch(() => {}));   // открытие этого не ждёт
+    return;
+  }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((r) => {
     if (r && r.ok && url.pathname.startsWith(scope)) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return r;
