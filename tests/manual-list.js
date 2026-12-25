@@ -111,4 +111,31 @@ module.exports = (t, ans) => {
   t('6-47', 'интервал: Lower и Upper', 'MENU 2 F4 F1 F3 DOWN 5 EXE 1 0 EXE EXE', 'Lower', 'Upper');
   t('6-35', '1-Prop ZTest: p0 = 0', 'MENU 2 F3 F1 F3', 'p0 | : | 0 |');
   t('6-50', 'DIST: подпись HYPRGEO', 'MENU 2 F5 F6', 'HYPRGEO');
+  // ---------- Equation (гл. 4) ----------
+  const eqn = 'UI.apps.eqn', EQ = 'SHIFT DOT';
+  t('4-5', 'Solver: переменные в порядке записи', 'MENU XTT F3 ALPHA SD SHIFT DOT ALPHA 2 ALPHA DIV SUB ALPHA FRAC EXE', st('UI.apps.eqn.vars.join() === "H,V,T,G"'));
+  t('4-4', 'Solver: два знака «=» — ошибка', `MENU XTT F3 XTT ${EQ} 1 ${EQ} 2 EXE`, 'Syntax ERROR');
+  t('α-2', 'Solver: решения нет — Can’t Solve', 'MENU XTT F3 XTT SQR ADD 1 EXE F6', "Can't Solve!");
+  t('4-3', 'кратный корень — одна строка с ×2', 'MENU XTT F2 F1 1 EXE NEG 4 EXE 4 EXE F1', '×2', st(`${eqn}.res.vals.length === 1`));
+  t('4-4', 'сначала вещественный корень', 'MENU XTT SHIFT MENU DOWN DOWN DOWN F2 EXIT F2 F2 1 EXE 2 EXE 3 EXE 2 EXE F1', st(`${eqn}.res.vals[0].v === -1 && !${eqn}.res.vals[0].im`));
+  t('4-2', 'видны 4 столбца коэффициентов', 'MENU XTT F1 F2', 'a | b | c | d');
+  t('4-3', 'ответ: столбик десятичных и точное значение внизу', 'MENU XTT F2 F1 1 EXE 0 EXE NEG 2 EXE F1', '1.414213562 | X2 | −1.414213562', '√(2)');
+  // ---------- Recursion (5-43…5-48) ----------
+  const rec = 'UI.apps.recur';
+  t('5-44', 'aₙ₊₂: F4, F3 — aₙ₊₁, F2 — aₙ', 'MENU 8 F3 F3 F4 F3 ADD F2 EXE F5 F2 EXIT F6', st(`${rec}.tb && ${rec}.tb.res.seq[0].every(Number.isFinite)`));
+  t('5-45', 'при вводе F2 — сразу aₙ', 'MENU 8 F3 F2 2 F2 ADD 1 EXE', st(`${rec}.fs()[0].row.length === 4`));
+  t('5-44', 'экран Select Type', 'MENU 8 F3', 'Select Type');
+  t('α-4', 'пустая таблица — No item is selected', 'MENU 8 F6', 'No item is');
+  t('5-45', 'SHIFT F6: таблица ⇔ график', 'MENU 8 F3 F2 2 F2 ADD 1 EXE F6 F5 SHIFT F6', st('UI.modals.length === 0 && UI.apps.recur.mode === "table"'));
+  t('5-47', 'WEB-GPH: Press [EXE]', 'MENU 8 F3 F2 F2 ADD 1 EXE F6 F4', 'Press [EXE]');
+  // ---------- Dyna Graph (5-38…5-43) ----------
+  t('5-39', 'кнопка BUILT-IN', 'MENU 6', 'BUILT-IN');
+  t('5-40', 'SPEED: F1–F4', 'MENU 6 F5 EXE F4 F3 F1 EXIT', st('UI.apps.dyna.d.speed === 0 && UI.apps.dyna.mode === "var"'));
+  t('5-40', 'Stop&Go: «+» — следующий кадр', 'MENU 6 F5 EXE F4 F3 F1 EXIT F6 ADD', st('UI.apps.dyna.run && UI.apps.dyna.run.i === 1'));
+  t('—', 'BUILT-IN: видны только целые строки', 'MENU 6 F5', 'Real | ' + 'Y= | '.repeat(6) + 'SELECT');
+  // ---------- Conic Graphs (5-49…5-60) ----------
+  t('5-49', 'экран Select Equation: три строки', 'MENU 9', 'Select Equation | X=A(Y-K)^2+H | X=AY^2+BY+C | Y=A(X-H)^2+K | ', 'RECT');
+  t('5-60', 'G-SOLVE: LENGTH на F5', 'MENU 9 EXE 1 EXE 2 EXE 3 EXE F6 SHIFT F5 F5', 'L=1');
+  t('5-60', 'у эллипса четыре вершины', 'MENU 9 DOWN DOWN DOWN DOWN DOWN DOWN EXE 3 EXE 2 EXE 0 EXE 0 EXE F6 SHIFT F5 F2 RIGHT RIGHT RIGHT', 'X=0', 'Y=2');
+  t('5-49', 'SHIFT 5: цвет графика', 'MENU 9 SHIFT 5 3 EXE 1 EXE 0 EXE 0 EXE', st('!!UI.apps.conic.color && UI.apps.conic.color !== "Blue"'));
 };
