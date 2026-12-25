@@ -229,7 +229,8 @@ const { open } = require('./web');
 
   // ---------- Memory ----------
   await K('MENU TAN');
-  await has('Main Memory', 'режим Memory открывается');
+  await has('F1:Main Memory', 'режим Memory открывается');
+  await K('F1');
   // ▼ «есть ещё строки» — внизу справа, отдельно от чисел; под заголовком её нет. Считаем тёмные точки в полосе у правого края
   const dark = (y, h) => c.page.evaluate(([y, h]) => { window.__calc.text(); const v = document.getElementById('lcd'), k = v.width / 384, d = v.getContext('2d').getImageData(366 * k, y * k, 17 * k, h * k).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 90) n++; return n; }, [y, h]);
   eq(await dark(26, 20), 0, 'Memory: под заголовком стрелки ▼ нет');

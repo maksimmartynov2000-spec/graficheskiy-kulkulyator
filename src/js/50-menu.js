@@ -197,7 +197,7 @@ const SETUP_DEF = {
   mode: ['Mode', ['Comp']],
   cplx: ['Complex Mode', ['Real', 'a+bi', 'r∠θ']],
   frac: ['Frac Result', ['d/c', 'ab/c']],
-  funcType: ['Func Type', ['Y=', 'r=', 'Param', 'X=', 'Y>', 'Y<', 'Y≥', 'Y≤']],
+  funcType: ['Func Type', ['Y=', 'r=', 'Param', 'X=', null, 'Y>', 'Y<', 'Y≥', 'Y≤']],
   drawType: ['Draw Type', ['Connect', 'Plot']],
   deriv: ['Derivative', ['On', 'Off']],
   angle: ['Angle', ['Deg', 'Rad', 'Gra']],
@@ -216,25 +216,27 @@ const SETUP_RUN = ['io', 'mode', 'frac', 'funcType', 'drawType', 'deriv', 'angle
 
 function openSetup(keys, onClose) {
   const scr = {
-    sel: 0, top: 0, ask: null,
+    sel: 0, top: 0, page: 0,
+    // пункты строки на F1–F6; больше шести — страницы по пять с ▷ на F6
+    opts() {
+      const o = SETUP_DEF[keys[this.sel]][1];
+      return o.length <= 6 ? o : [...o.slice(this.page * 5, this.page * 5 + 5), ...Array(5).fill(null)].slice(0, 5).concat('▷');
+    },
     key(k) {
-      if (this.ask) {                  // ждём число знаков для Fix/Sci
-        if (isDigit(k.id)) { S.disp = this.ask; S.dispN = Number(k.id); this.ask = null; }
-        else if (k.id === 'EXIT' || k.id === 'AC') this.ask = null;
-        return;
-      }
-      const key = keys[this.sel], opts = SETUP_DEF[key][1];
+      const key = keys[this.sel], opts = this.opts();
       const f = fIndex(k);
-      if (f >= 0 && f < opts.length) {
+      if (f >= 0) {
+        if (!opts[f]) return;
+        if (opts[f] === '▷') { this.page = (this.page + 1) % Math.ceil(SETUP_DEF[key][1].length / 5); return; }
         if (key === 'disp') {
           if (opts[f] === 'Norm') { S.dispN = S.disp === 'Norm' && S.dispN === 1 ? 2 : 1; S.disp = 'Norm'; }
-          else this.ask = opts[f];
+          else { const d = opts[f]; askNumber([d], '[0~9]: ', 0, 9, (n) => { S.disp = d; S.dispN = n; }); }   // число знаков — и EXE
         } else S[key] = opts[f];
         return;
       }
-      if (k.id === 'UP') this.sel = (this.sel + keys.length - 1) % keys.length;
-      else if (k.id === 'DOWN') this.sel = (this.sel + 1) % keys.length;
-      else if (k.id === 'EXIT' || k.id === 'EXE') { popModal(); if (onClose) onClose(); return; }
+      if (k.id === 'UP') { this.sel = (this.sel + keys.length - 1) % keys.length; this.page = 0; }
+      else if (k.id === 'DOWN') { this.sel = (this.sel + 1) % keys.length; this.page = 0; }
+      else if (k.id === 'EXIT') { popModal(); if (onClose) onClose(); return; }
       if (this.sel < this.top) this.top = this.sel;
       if (this.sel > this.top + 6) this.top = this.sel - 6;
     },
@@ -251,8 +253,8 @@ function openSetup(keys, onClose) {
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 34, 12, '#000');
       if (this.top + 7 < keys.length) lcd.glyph('▼', LW - 9, 184, 12, '#000');
-      lcd.fmenu(SETUP_DEF[keys[this.sel]][1].map((l) => ({ l, k: 'cmd' })));
-      if (this.ask) lcd.popup([this.ask + ' [0~9]', '', 'Press a digit'], { w: 280 });
+      const names = SETUP_DEF[keys[this.sel]][2] || {};
+      lcd.fmenu(this.opts().map((l) => l && { l: names[l] || l, k: 'cmd' }));
     }
   };
   pushModal(scr);

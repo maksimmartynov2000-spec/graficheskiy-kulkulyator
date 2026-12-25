@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="7">
+<meta name="app-build" content="8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#d9dde3" media="(prefers-color-scheme: light)">
@@ -481,9 +481,9 @@ const S = {
   deriv: 'Off',      // Derivative
   angle: 'Rad',      // Angle: Deg | Rad | Gra
   coord: 'On',       // Coord
-  grid: 'Off',       // Grid: Off | On | Line
-  axes: 'On',        // Axes: On | Off | Scale
-  label: 'Off',      // Label
+  grid: 'Line',      // Grid: Off | On | Line
+  axes: 'Scale',     // Axes: On | Off | Scale
+  label: 'On',       // Label
   disp: 'Norm',      // Display: Fix | Sci | Norm
   dispN: 1,
   graphFunc: 'On',   // Graph Func
@@ -491,7 +491,7 @@ const S = {
   q1q3: 'Std',       // Q1Q3 Type: Std | OnData
   tableVar: 'Range', // Variable (Table)
   ineq: 'Union',     // Ineq Type
-  simul: 'On'        // Simul Graph
+  simul: 'Off'       // Simul Graph
 };
 
 const S_DEF = { ...S };             // заводские значения (для сброса)
@@ -2411,6 +2411,7 @@ const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", Roboto, "No
 const COLORS = { Black: '#000000', Blue: '#0000ff', Red: '#ff0000', Magenta: '#ff00ff', Green: '#00a400', Cyan: '#00b4e6', Yellow: '#e6c200' };
 const COLOR_NAMES = Object.keys(COLORS);
 const HILITE = '#000000';             // фон выделенной строки
+const TITLE = '#0000d8';              // заголовки экранов — синие
 
 const lcd = {
   cv: null, g: null, kx: 1, ky: 1, log: [],
@@ -2571,7 +2572,7 @@ const lcd = {
   },
 
   // Строка состояния: батарея, значок SHIFT/ALPHA, метки режима
-  status(tags, mod) {
+  status(tags, mod, right) {
     const g = this.g;
     this.rect(0, 0, LW, 22, '#fff');
     // батарея
@@ -2593,6 +2594,15 @@ const lcd = {
       this.rrect(x + .5, 4.5, w, 13, 2.5, '#fff', '#000', 1);
       this.mini(x + 0.5 + w / 2, 5.8, t, { px: 10.5, align: 'c' });
       x += w + 3;
+    }
+    // метки у правого края — белым по чёрному (Financial: 365, →End)
+    x = LW - 3;
+    for (const t of [...(right || [])].reverse()) {
+      const w = this.miniW(t, { px: 10.5 }) + 7;
+      x -= w;
+      this.rrect(x, 4, w, 14, 2.5, '#000');
+      this.mini(x + w / 2, 5.8, t, { px: 10.5, align: 'c', color: '#fff' });
+      x -= 2;
     }
     this.line(0, 22.5, LW, 22.5, '#000', 1);
     g.textAlign = 'center';
@@ -3276,6 +3286,35 @@ function infoBox(lines, onClose) {
     draw() { lcd.popup(lines, { w: 300 }); }
   });
 }
+// Окно ввода одного числа: lines — надписи, last — подпись перед вводом («M[1~12]:»). EXE — принять, EXIT — отмена.
+// lo…hi — допустимые целые; first — клавиша, с которой начали ввод
+function askNumber(lines, last, lo, hi, onDone, first) {
+  const w = {
+    lock: true, buf: '',
+    key(k) {
+      if (isDigit(k.id) && !k.alpha && !k.shift) { if (this.buf.length < String(hi).length) this.buf += k.id; }
+      else if (k.id === 'DEL') this.buf = this.buf.slice(0, -1);
+      else if (k.id === 'AC' && this.buf) this.buf = '';
+      else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+      else if (k.id === 'EXE' && this.buf) {
+        const n = Number(this.buf);
+        if (n < lo || n > hi) { this.buf = ''; fail('Out of Domain'); }
+        popModal();
+        onDone(n);
+      }
+    },
+    draw() {
+      lcd.popup([...lines, '', ''], { w: 320, left: true });
+      const h = (lines.length + 2) * 24 + 20, y = Math.max(26, 24 + (168 - h) / 2) + 10 + (lines.length + 1) * 24;
+      lcd.text(32 + 60, y, last + this.buf);
+      UI.sawCursor = true;
+      const x = 92 + [...(last + this.buf)].length * 18 + 1;
+      if (UI.blink) lcd.line(x + .5, y + 2, x + .5, y + 22, '#000', 2);
+    }
+  };
+  pushModal(w);
+  if (first) w.key(first);
+}
 // Выполнить с показом ошибки калькулятора
 function guard(fn, onClose) {
   try { return fn(); } catch (e) {
@@ -3286,8 +3325,8 @@ function guard(fn, onClose) {
 }
 
 // Строка состояния текущего режима
-function statusBar(tags) {
-  lcd.status(tags, UI.shift ? 'S' : UI.alock ? 'AL' : UI.alpha ? 'A' : null);
+function statusBar(tags, right) {
+  lcd.status(tags, UI.shift ? 'S' : UI.alock ? 'AL' : UI.alpha ? 'A' : null, right);
 }
 const dispTag = () => (S.disp === 'Norm' ? 'Norm' + S.dispN : S.disp + S.dispN);
 const stdTags = () => [S.io, S.angle, dispTag(), S.frac, S.cplx];
@@ -3713,7 +3752,7 @@ const SETUP_DEF = {
   mode: ['Mode', ['Comp']],
   cplx: ['Complex Mode', ['Real', 'a+bi', 'r∠θ']],
   frac: ['Frac Result', ['d/c', 'ab/c']],
-  funcType: ['Func Type', ['Y=', 'r=', 'Param', 'X=', 'Y>', 'Y<', 'Y≥', 'Y≤']],
+  funcType: ['Func Type', ['Y=', 'r=', 'Param', 'X=', null, 'Y>', 'Y<', 'Y≥', 'Y≤']],
   drawType: ['Draw Type', ['Connect', 'Plot']],
   deriv: ['Derivative', ['On', 'Off']],
   angle: ['Angle', ['Deg', 'Rad', 'Gra']],
@@ -3732,25 +3771,27 @@ const SETUP_RUN = ['io', 'mode', 'frac', 'funcType', 'drawType', 'deriv', 'angle
 
 function openSetup(keys, onClose) {
   const scr = {
-    sel: 0, top: 0, ask: null,
+    sel: 0, top: 0, page: 0,
+    // пункты строки на F1–F6; больше шести — страницы по пять с ▷ на F6
+    opts() {
+      const o = SETUP_DEF[keys[this.sel]][1];
+      return o.length <= 6 ? o : [...o.slice(this.page * 5, this.page * 5 + 5), ...Array(5).fill(null)].slice(0, 5).concat('▷');
+    },
     key(k) {
-      if (this.ask) {                  // ждём число знаков для Fix/Sci
-        if (isDigit(k.id)) { S.disp = this.ask; S.dispN = Number(k.id); this.ask = null; }
-        else if (k.id === 'EXIT' || k.id === 'AC') this.ask = null;
-        return;
-      }
-      const key = keys[this.sel], opts = SETUP_DEF[key][1];
+      const key = keys[this.sel], opts = this.opts();
       const f = fIndex(k);
-      if (f >= 0 && f < opts.length) {
+      if (f >= 0) {
+        if (!opts[f]) return;
+        if (opts[f] === '▷') { this.page = (this.page + 1) % Math.ceil(SETUP_DEF[key][1].length / 5); return; }
         if (key === 'disp') {
           if (opts[f] === 'Norm') { S.dispN = S.disp === 'Norm' && S.dispN === 1 ? 2 : 1; S.disp = 'Norm'; }
-          else this.ask = opts[f];
+          else { const d = opts[f]; askNumber([d], '[0~9]: ', 0, 9, (n) => { S.disp = d; S.dispN = n; }); }   // число знаков — и EXE
         } else S[key] = opts[f];
         return;
       }
-      if (k.id === 'UP') this.sel = (this.sel + keys.length - 1) % keys.length;
-      else if (k.id === 'DOWN') this.sel = (this.sel + 1) % keys.length;
-      else if (k.id === 'EXIT' || k.id === 'EXE') { popModal(); if (onClose) onClose(); return; }
+      if (k.id === 'UP') { this.sel = (this.sel + keys.length - 1) % keys.length; this.page = 0; }
+      else if (k.id === 'DOWN') { this.sel = (this.sel + 1) % keys.length; this.page = 0; }
+      else if (k.id === 'EXIT') { popModal(); if (onClose) onClose(); return; }
       if (this.sel < this.top) this.top = this.sel;
       if (this.sel > this.top + 6) this.top = this.sel - 6;
     },
@@ -3767,8 +3808,8 @@ function openSetup(keys, onClose) {
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 34, 12, '#000');
       if (this.top + 7 < keys.length) lcd.glyph('▼', LW - 9, 184, 12, '#000');
-      lcd.fmenu(SETUP_DEF[keys[this.sel]][1].map((l) => ({ l, k: 'cmd' })));
-      if (this.ask) lcd.popup([this.ask + ' [0~9]', '', 'Press a digit'], { w: 280 });
+      const names = SETUP_DEF[keys[this.sel]][2] || {};
+      lcd.fmenu(this.opts().map((l) => l && { l: names[l] || l, k: 'cmd' }));
     }
   };
   pushModal(scr);
@@ -9824,7 +9865,7 @@ S.payment = 'End'; S_DEF.payment = 'End';          // Payment: платёж в �
 S.dateMode = '365'; S_DEF.dateMode = '365';        // Date Mode: дней в году
 S.periods = 'Annual'; S_DEF.periods = 'Annual';    // Periods/YR.: купонов в год (облигации)
 if (typeof SETUP_DEF !== 'undefined') {
-  SETUP_DEF.payment = ['Payment', ['Begin', 'End']];
+  SETUP_DEF.payment = ['Payment', ['Begin', 'End'], { Begin: 'BEGIN', End: 'END' }];
   SETUP_DEF.dateMode = ['Date Mode', ['365', '360']];
   SETUP_DEF.periods = ['Periods/YR.', ['Annual', 'Semi']];
 }
@@ -9923,7 +9964,7 @@ const finMargin = (cst, sel) => { if (sel === 0) finBad(); return finNum(r15((1 
 // Денежный поток cf[0], cf[1], … через равные периоды, ставка I% за период
 function finNpv(I, cf, upto) {
   const q = 1 + I / 100;
-  if (!cf.length) fail('Dimension ERROR');
+  if (!cf.length) fail('No Data');
   if (!(q > 0)) finBad();
   let s = 0;
   const last = upto === undefined ? cf.length - 1 : upto;
@@ -9932,12 +9973,12 @@ function finNpv(I, cf, upto) {
 }
 const finNfv = (I, cf) => finNum(finNpv(I, cf) * Math.pow(1 + I / 100, cf.length - 1));
 function finIrr(cf) {
-  if (cf.length < 2) fail('Dimension ERROR');
+  if (cf.length < 2) fail('Not Enough Elements');
   return finNum(r15(finRoot((x) => { let s = 0; for (let k = 0; k < cf.length; k++) s += cf[k] * Math.exp(-k * Math.log1p(x)); return s; }) * 100));
 }
 // Срок окупаемости (с дисконтированием и линейной поправкой внутри периода)
 function finPbp(I, cf) {
-  if (!cf.length) fail('Dimension ERROR');
+  if (!cf.length) fail('No Data');
   if (cf[0] >= 0) return 0;
   let prev = finNpv(I, cf, 0);
   for (let n = 0; n + 1 < cf.length; n++) {
@@ -9963,7 +10004,9 @@ function finFromDayNo(n) {
 function finDays(d1, d2, mode) {
   finDateOk(d1); finDateOk(d2);
   if (mode !== '360') return finDayNo(d2) - finDayNo(d1);
-  const a = Math.min(d1.d, 30), b = d2.d === 31 && a === 30 ? 30 : d2.d;
+  const feb = (q) => q.m === 2 && q.d === finMonthLen(2, q.y);      // последний день февраля считается 30-м
+  const a = feb(d1) ? 30 : Math.min(d1.d, 30);
+  const b = feb(d1) && feb(d2) ? 30 : d2.d === 31 && a === 30 ? 30 : d2.d;
   return (d2.y - d1.y) * 360 + (d2.m - d1.m) * 30 + (b - a);
 }
 // Дата через D дней (в году из 360 дней такой расчёт не делается — как у оригинала)
@@ -10006,10 +10049,25 @@ function finDep(kind, v) {
   return { val: finNum(val), rdv: finNum(rdv) };
 }
 
+// Коэффициенты по годам: [j, списание, остаток]
+function finDepTable(kind, v) {
+  const N = v.n + (v.YR1 !== 12 ? 1 : 0), out = [];
+  let left = v.PV - v.FV;
+  finDep(kind, v);                                               // проверка данных
+  for (let j = 1; j <= N && j <= 999; j++) {
+    const r = finDep(kind, { ...v, j });
+    left = r.rdv === null ? left - r.val : r.rdv;
+    if (Math.abs(left) < 1e-9 * Math.max(1, Math.abs(v.PV - v.FV))) left = 0;
+    out.push([j, r.val, left]);
+  }
+  return out;
+}
+
 // Облигация: d1 — покупка, d2 — погашение, M купонов в год. → число оставшихся купонов N,
 // дней в купонном периоде D, прошло A, осталось B до ближайшего купона
 function finBondParts(d1, d2, M, mode) {
   finDateOk(d1); finDateOk(d2);
+  if (d1.y < 1902 || d2.y > 2097) finBad();       // для облигаций — с 1902 по 2097 год
   if (!(finDayNo(d2) > finDayNo(d1))) finBad();
   let N = 0, prev = d2, next = d2;
   do { N++; next = prev; prev = finAddMonths(d2, -N * 12 / M); } while (finDayNo(prev) > finDayNo(d1) && N < 2400);
@@ -10043,13 +10101,13 @@ function finBond(what, v, mode, periods) {
 }
 
 // ---------- экраны ----------
-const FIN_T0 = { n: 0, I: 0, PV: 0, PMT: 0, FV: 0, PY: 12, CY: 12, PM1: 1, PM2: 1, j: 1, YR1: 12 };
+const FIN_T0 = { n: 0, I: 0, PV: 0, PMT: 0, FV: 0, PY: 12, CY: 12, PM1: 0, PM2: 0, j: 1, YR1: 12 };
 const FIN_C0 = { Cst: 0, Sel: 0, Mrg: 0 };
-const FIN_D0 = { m1: 1, d1: 1, y1: 2020, m2: 1, d2: 1, y2: 2020, D: 0 };
-const FIN_B0 = { RDV: 100, CPN: 0, PRC: 0, YLD: 0 };
+const FIN_D0 = { m1: 1, d1: 1, y1: 1997, m2: 1, d2: 1, y2: 1997, D: 1 };
+const FIN_B0 = { RDV: 0, CPN: 0, PRC: 0, YLD: 0 };
 const FIN_PAGES = [
-  [['simple', 'SIMPLE', 'Simple Interest'], ['compound', 'COMPOUND', 'Compound Interest'], ['cash', 'CASH', 'Cash Flow'], ['amort', 'AMORTZN', 'Amortization'], ['conv', 'CONVERT', 'Conversion']],
-  [['cost', 'COST', 'Cost/Sell/Margin'], ['days', 'DAYS', 'Days Calculation'], ['dep', 'DEPREC', 'Depreciation'], ['bond', 'BOND', 'Bond Calculation'], null]
+  [['simple', 'SIMPLE', 'Simple Interest'], ['compound', 'COMPND', 'Compound Interest'], ['cash', 'CASH', 'Cash Flow'], ['amort', 'AMORTZN', 'Amortization'], ['conv', 'CONVERT', 'Conversion']],
+  [['cost', 'COST', 'Cost/Sel/Margin'], ['days', 'DAYS', 'Days Calculation'], ['dep', 'DEPREC', 'Depreciation'], ['bond', 'BOND', 'Bond Calculation'], null]
 ];
 
 // Столбец платежей (List n): правка значений денежного потока
@@ -10100,6 +10158,42 @@ function finListEdit(n) {
   });
 }
 
+// Дата на экране: 01M01D1997Y(WED)
+const finDateStr = (q) => String(q.m).padStart(2, '0') + 'M' + String(q.d).padStart(2, '0') + 'D' + q.y + 'Y(' + ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(finDayNo(q) * 86400000).getUTCDay()] + ')';
+
+// Таблица списаний по годам
+function finDepView(kind, rows) {
+  pushModal({
+    r: 0, c: 0, top: 0,
+    key(k) {
+      if (k.id === 'UP') this.r = Math.max(0, this.r - 1);
+      else if (k.id === 'DOWN' || k.id === 'EXE') this.r = Math.min(rows.length - 1, this.r + 1);
+      else if (k.id === 'LEFT') this.c = Math.max(0, this.c - 1);
+      else if (k.id === 'RIGHT') this.c = Math.min(2, this.c + 1);
+      else if (k.id === 'F1') { popModal(); finApp.repeat(); return; }
+      else if (k.id === 'EXIT' || k.id === 'AC') { popModal(); return; }
+      if (this.r < this.top) this.top = this.r;
+      if (this.r > this.top + 3) this.top = this.r - 3;
+    },
+    draw() {
+      lcd.rect(0, 23, LW, LH - 23, '#fff');
+      lcd.text(0, 24, 'Depreciation', { color: TITLE });
+      const ink = ['#000', COLORS.Red, '#000'];
+      const put = (x, y, s, o) => lcd.text(x + 122 - [...s].length * 15, y, s, { h: 20, ...o });
+      ['j', kind, 'RDV'].forEach((s, c) => put(c * 126, 48, s, { color: ink[c] }));
+      lcd.line(4, 70.5, LW - 4, 70.5, '#000', 1);
+      for (let i = 0; i < 4 && this.top + i < rows.length; i++) rows[this.top + i].forEach((v, c) => {
+        const on = this.top + i === this.r && c === this.c;
+        if (on) lcd.rect(c * 126 + 2, 72 + i * 23, 122, 22, HILITE);
+        put(c * 126, 73 + i * 23, fmtFit(v, 8), { color: on ? '#fff' : ink[c] });
+      });
+      const s = fmtNum(rows[this.r][this.c]);
+      lcd.text(LW - 4 - [...s].length * 18, 167, s);
+      lcd.fmenu([{ l: 'REPEAT', k: 'cmd' }]);
+    }
+  });
+}
+
 const finApp = {
   page: 0, scr: 'menu', sel: 0, top: 0, field: null, res: null, menu: null, defs: null,
   t: { ...FIN_T0 }, c: { ...FIN_C0 }, d: { ...FIN_D0 }, b: { ...FIN_B0 }, cf: { list: 1 },
@@ -10113,24 +10207,24 @@ const finApp = {
     const t = this.t, c = this.c, d = this.d, b = this.b, cf = this.cf;
     const F = (o, k, l, list) => ({ o, k, l, list: !!list });
     const tvm = [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'PMT', 'PMT'), F(t, 'FV', 'FV'), F(t, 'PY', 'P/Y'), F(t, 'CY', 'C/Y')];
-    const date = (x) => [F(d, 'm' + x, 'd' + x + ':M'), F(d, 'd' + x, 'd' + x + ':D'), F(d, 'y' + x, 'd' + x + ':Y')];
+    const date = (x) => [{ o: d, k: 'm' + x, l: 'd' + x, date: x }];
     const begin = () => S.payment === 'Begin';
-    const pay = () => (begin() ? 'Bgn' : 'End');
+    const pay = () => ['→' + (begin() ? 'Bgn' : 'End')], year = () => [S.dateMode];
     const D1 = () => ({ m: d.m1, d: d.d1, y: d.y1 }), D2 = () => ({ m: d.m2, d: d.d2, y: d.y2 });
-    const flows = () => { const a = mem.lists[cf.list - 1]; if (!a || !a.length) fail('Dimension ERROR'); return a.map((x) => x.v); };
+    const flows = () => { const a = mem.lists[cf.list - 1]; if (!a || !a.length) fail('No Data'); return a.map((x) => x.v); };
     const show = (rows) => this.show(rows);
-    const dateStr = (q) => q.m + '/' + q.d + '/' + q.y;
+    const dateStr = finDateStr;
     // найти переменную сложных процентов и записать её в своё поле
     const solve = (what, label) => mi(label, () => { const x = finTvm(what, t, begin()); t[what] = x; show([[label, x]]); });
     const amort = (key, label) => mi(label, () => show([[label, finAmort(t, begin())[key]]]));
-    const dep = (kind) => mi(kind, () => { const r = finDep(kind, t); show(r.rdv === null ? [[kind, r.val]] : [[kind, r.val], ['RDV', r.rdv]]); });
+    const dep = (kind) => mi(kind, () => { const r = finDep(kind, t); show([[kind, r.val]]); this.menu = new FMenu([mi('REPEAT', () => this.repeat()), null, null, null, null, mi('TABLE', () => finDepView(kind, finDepTable(kind, t)))]); });
     this.defs = {
       simple: {
-        title: () => 'Simple Interest', fields: tvm.slice(0, 3),
+        title: () => 'Simple Interest', tags: year, fields: tvm.slice(0, 3),
         menu: [mi('SI', () => show([['SI', finSimple(t.n, t.I, t.PV, S.dateMode).SI]])), mi('SFV', () => show([['SFV', finSimple(t.n, t.I, t.PV, S.dateMode).SFV]]))]
       },
       compound: {
-        title: () => 'Compound Interest:' + pay(), fields: tvm,
+        title: () => 'Compound Interest', tags: pay, fields: tvm,
         menu: [solve('n', 'n'), solve('I', 'I%'), solve('PV', 'PV'), solve('PMT', 'PMT'), solve('FV', 'FV'), mi('AMORTZN', () => this.open('amort'))]
       },
       cash: {
@@ -10138,20 +10232,20 @@ const finApp = {
         menu: [
           mi('NPV', () => show([['NPV', finNpv(t.I, flows())]])), mi('IRR', () => show([['IRR', finIrr(flows())]])),
           mi('PBP', () => show([['PBP', finPbp(t.I, flows())]])), mi('NFV', () => show([['NFV', finNfv(t.I, flows())]])),
-          mi('◀LIST', () => finListEdit(cf.list)),
+          mi('▶LIST', () => finListEdit(cf.list)),
           mi('LIST', () => numDialog('Cash Flow', [['List', cf.list]], (v) => { this.put({ o: cf, k: 'list', list: true }, v[0]); }))
         ]
       },
       amort: {
-        title: () => 'Amortization:' + pay(), fields: [F(t, 'PM1', 'PM1'), F(t, 'PM2', 'PM2'), ...tvm],
-        menu: [amort('BAL', 'BAL'), amort('INT', 'INT'), amort('PRN', 'PRN'), amort('SINT', 'ΣINT'), amort('SPRN', 'ΣPRN'), mi('COMPOUND', () => this.open('compound'))]
+        title: () => 'Amortization', tags: pay, fields: [F(t, 'PM1', 'PM1'), F(t, 'PM2', 'PM2'), ...tvm],
+        menu: [amort('BAL', 'BAL'), amort('INT', 'INT'), amort('PRN', 'PRN'), amort('SINT', 'ΣINT'), amort('SPRN', 'ΣPRN'), mi('COMPND', () => this.open('compound'))]
       },
       conv: {
         title: () => 'Conversion', fields: tvm.slice(0, 2),
         menu: [mi('▶EFF', () => show([['EFF', finEff(t.n, t.I)]])), mi('▶APR', () => show([['APR', finApr(t.n, t.I)]]))]
       },
       cost: {
-        title: () => 'Cost/Sell/Margin', fields: [F(c, 'Cst', 'Cst'), F(c, 'Sel', 'Sel'), F(c, 'Mrg', 'Mrg')],
+        title: () => 'Cost/Sel/Margin', fields: [F(c, 'Cst', 'Cst'), F(c, 'Sel', 'Sel'), F(c, 'Mrg', 'Mrg')],
         menu: [
           mi('COST', () => { c.Cst = finCost(c.Sel, c.Mrg); show([['Cst', c.Cst]]); }),
           mi('SELL', () => { c.Sel = finSell(c.Cst, c.Mrg); show([['Sel', c.Sel]]); }),
@@ -10159,7 +10253,7 @@ const finApp = {
         ]
       },
       days: {
-        title: () => 'Days Calculation', fields: [...date(1), ...date(2), F(d, 'D', 'D')],
+        title: () => 'Days Calculation', tags: year, fields: [...date(1), ...date(2), F(d, 'D', 'D')],
         menu: [
           mi('PRD', () => show([['PRD', finDays(D1(), D2(), S.dateMode)]])),
           mi('d1+D', () => show([['d1+D', dateStr(finDateAdd(D1(), d.D, S.dateMode))]])),
@@ -10167,11 +10261,11 @@ const finApp = {
         ]
       },
       dep: {
-        title: () => 'Depreciation', fields: [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'FV', 'FV'), F(t, 'j', 'j'), F(t, 'YR1', 'YR1')],
-        menu: [dep('SL'), dep('FP'), dep('SYD'), dep('DB')]
+        title: () => 'Depreciation', fields: [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'FV', 'FV'), F(t, 'j', 'j'), F(t, 'YR1', 'Y−1')],
+        menu: [dep('SL'), mi('FP', [dep('FP')]), dep('SYD'), dep('DB')]
       },
       bond: {
-        title: () => 'Bond Calculation', fields: [...date(1), ...date(2), F(b, 'RDV', 'RDV'), F(b, 'CPN', 'CPN'), F(b, 'PRC', 'PRC'), F(b, 'YLD', 'YLD')],
+        title: () => 'Bond Calculation', tags: () => [S.periods === 'Semi' ? 'Semi' : 'Annu', S.dateMode], fields: [...date(1), ...date(2), F(b, 'RDV', 'RDV'), F(b, 'CPN', 'CPN'), F(b, 'PRC', 'PRC'), F(b, 'YLD', 'YLD')],
         menu: [
           mi('PRC', () => { const r = finBond('PRC', { d1: D1(), d2: D2(), ...b }, S.dateMode, S.periods); b.PRC = r.PRC; show([['PRC', r.PRC], ['INT', r.INT], ['CST', r.CST]]); }),
           mi('YLD', () => { b.YLD = finBond('YLD', { d1: D1(), d2: D2(), ...b }, S.dateMode, S.periods); show([['YLD', b.YLD]]); })
@@ -10188,8 +10282,18 @@ const finApp = {
   show(rows) { this.res = rows; this.field = null; this.menu = new FMenu([mi('REPEAT', () => this.repeat())]); },
   repeat() { this.res = null; this.menu = new FMenu(this.form().menu); },
   put(fd, x) {
-    if (fd.list) { if (!Number.isInteger(x) || x < 1 || x > 26) fail('Argument ERROR'); }
+    if (fd.list) { if (!Number.isInteger(x) || x < 1 || x > 26) fail('Out of Domain'); }
     fd.o[fd.k] = x;
+  },
+  // Дата вводится в окне: месяц, день, год — после каждого EXE
+  askDate(fd, k) {
+    const x = fd.date, d = this.d;
+    askNumber(['Input a Date', '        ...Month'], 'M[1~12]: ', 1, 12, (m) => askNumber(['Input a Date', '          ...Day'], 'D[1~31]: ', 1, 31,
+      (day) => askNumber(['Input a Date', '         ...Year'], 'Y: ', 1901, 2099, (y) => {
+        finDateOk({ m, d: day, y });
+        Object.assign(d, { ['m' + x]: m, ['d' + x]: day, ['y' + x]: y });
+        this.move(1);
+      })), k);
   },
   move(dir) {
     const n = this.form().fields.length;
@@ -10208,6 +10312,7 @@ const finApp = {
     }
     if (this.res) {
       if (f === 0 || k.id === 'EXIT' || k.id === 'EXE') this.repeat();
+      else if (f > 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); }
       return;
     }
     const fields = this.form().fields;
@@ -10216,11 +10321,14 @@ const finApp = {
       return;
     }
     if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
+    if (k.id === 'EXIT' && this.menu.back()) return;
     switch (k.id) {
       case 'UP': this.move(-1); break;
       case 'DOWN': case 'EXE': this.move(1); break;
       case 'EXIT': this.page = FIN_PAGES[0].some((p) => p && p[0] === this.scr) ? 0 : 1; this.scr = 'menu'; break;
-      default: if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
+      default:
+        if (fields[this.sel].date) { if (isDigit(k.id) && !k.alpha && !k.shift) this.askDate(fields[this.sel], k); return; }
+        if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
     }
   },
   tap(x, y) {
@@ -10231,33 +10339,35 @@ const finApp = {
   },
 
   row(y, label, val, on) {
-    lcd.text(0, y, label);
-    lcd.text(72, y, '=');
-    if (on && this.field) { this.field.draw(90, y + 12, LW - 94); return; }
-    lcd.text(90, y, typeof val === 'string' ? val : fmtFit(val, 16), on ? { inv: true } : undefined);
+    const edit = on && this.field, eq = Math.max(3, [...label].length) * 18, ink = { color: on && !edit ? '#fff' : '#000' };
+    if (on && !edit) lcd.rect(0, y, LW, 24, HILITE);
+    lcd.text(0, y, label, ink);
+    lcd.text(eq, y, '=', ink);
+    if (edit) this.field.draw(eq + 18, y + 12, LW - eq - 22);
+    else lcd.text(eq + 18, y, typeof val === 'string' ? val : fmtFit(val, 16), ink);
   },
   draw() {
-    statusBar(stdTags());
+    statusBar([dispTag()], this.scr !== 'menu' && this.form().tags ? this.form().tags() : null);
     if (this.scr === 'menu') {
       const page = FIN_PAGES[this.page];
-      lcd.text(0, 24, 'Financial(' + (this.page + 1) + '/2)');
-      page.forEach((it, i) => { if (it) lcd.text(18, 48 + i * 24, 'F' + (i + 1) + ':' + it[2]); });
-      lcd.text(18, 48 + 5 * 24, 'F6:Next Page');
+      lcd.text(0, 24, 'Financial(' + (this.page + 1) + '/2)', { color: TITLE });
+      page.forEach((it, i) => { if (it) lcd.text(0, 48 + i * 24, 'F' + (i + 1) + ':' + it[2]); });
+      lcd.text(0, 48 + 5 * 24, 'F6:Next Page');
       lcd.fmenu([...page.map((it) => it && { l: it[1], k: 'cmd' }), { l: '▷', k: 'cmd' }]);
       return;
     }
     const fm = this.form();
-    lcd.text(0, 24, fm.title());
+    lcd.text(0, 24, fm.title(), { color: TITLE });
     if (this.res) this.res.forEach(([label, val], i) => this.row(48 + i * 24, label, val, false));
     else {
       for (let r = 0; r < 6; r++) {
         const i = this.top + r;
         if (i >= fm.fields.length) break;
         const fd = fm.fields[i], v = fd.o[fd.k];
-        this.row(48 + r * 24, fd.l, fd.list ? 'List ' + v : v, i === this.sel);
+        this.row(48 + r * 24, fd.l, fd.date ? finDateStr({ m: v, d: this.d['d' + fd.date], y: this.d['y' + fd.date] }) : fd.list ? 'List ' + v : v, i === this.sel);
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 58, 12, '#000');
-      if (this.top + 6 < fm.fields.length) lcd.glyph('▼', LW - 9, 184, 12, '#000');
+      if (this.top + 6 < fm.fields.length) lcd.glyph('▼', LW - 9, 184, 12, this.sel === this.top + 5 ? '#fff' : '#000');
     }
     lcd.fmenu(this.menu.labels());
   },
@@ -10289,6 +10399,7 @@ function resetMain() {
   mem.ans = null; mem.listAns = null; mem.matAns = null;
   mem.lists = []; mem.listSub = []; mem.mats = {};
   mem.fn = Array.from({ length: 20 }, (_, i) => newFn(i));
+  VW_MEM.fill(null);
   fnTouch(); plotVer++;
   for (const id in UI.apps) if (UI.apps[id].reset) UI.apps[id].reset();
 }
@@ -10297,15 +10408,15 @@ const systemApp = {
   menu: null, page: 'main',
   enter() {
     this.page = 'main';
-    const done = (text) => () => infoBox([text, '', 'Press:[EXIT]']);
+    const ask = (what, fn) => mi(what[0], () => confirmBox(['Reset OK?', what[1], ''], () => { fn(); infoBox(['Reset!', what[1], '', 'Press:[EXIT]']); }));
     this.menu = new FMenu([
       null, null, null,
       mi('VERSION', () => { this.page = 'version'; }),
       mi('RESET', [
-        mi('SETUP', () => confirmBox(['Reset Setup Data?', ''], () => { resetSetup(); done('Reset!')(); })),
-        mi('MAIN', () => confirmBox(['Reset Main', 'Memories?'], () => { resetMain(); done('Reset!')(); })),
+        ask(['SETUP', 'Setup Data'], resetSetup),
+        ask(['MAIN', 'Main Memory'], () => { resetSetup(); resetMain(); }),      // сброс основной памяти сбрасывает и Setup
         null, null, null,
-        mi('ALL', () => confirmBox(['Initialize All?', ''], () => { resetSetup(); resetMain(); done('Initialized!')(); }))
+        null, ask(['ALL', 'Initialize All'], () => { resetSetup(); resetMain(); })
       ])
     ]);
   },
@@ -10325,14 +10436,14 @@ const systemApp = {
       lcd.text(18, 168, 'Press:[EXIT]');
       return;
     }
-    lcd.text(0, 24, 'System Manager');
+    const row = (n, s) => lcd.text(0, 24 + n * 24, 'F' + n + ':' + s);
     if (this.menu.depth === 1) {
-      lcd.text(18, 72, 'F4:Version');
-      lcd.text(18, 96, 'F5:Reset');
+      lcd.text(0, 24, 'System Manager', { color: TITLE });
+      row(4, 'Version'); row(5, 'Reset');
     } else {
-      lcd.text(18, 72, 'F1:Setup Data');
-      lcd.text(18, 96, 'F2:Main Memory');
-      lcd.text(18, 120, 'F6:Initialize All');
+      lcd.text(0, 24, '*****  RESET   *****', { color: TITLE });
+      if (this.menu.top.page) row(2, 'Initialize All'); else { row(1, 'Setup Data'); row(2, 'Main Memory'); }
+      row(6, 'Next Page');
     }
     lcd.fmenu(this.menu.labels());
   }
@@ -10346,7 +10457,7 @@ function memItems() {
   const size = (x) => { try { return (JSON.stringify(x) || '').length; } catch (e) { return 0; } };
   const items = [
     { name: 'ALPHA MEM', size: size(mem.vars) + size(mem.ans), del() { mem.vars = {}; fv.fill(0); mem.ans = null; } },
-    { name: 'LIST FILE', size: size(mem.lists) + size(mem.listSub), del() { mem.lists = []; mem.listSub = []; mem.listAns = null; } },
+    { name: 'LISTFILE', size: size(mem.lists) + size(mem.listSub), del() { mem.lists = []; mem.listSub = []; mem.listAns = null; } },
     { name: 'MATRIX', size: size(mem.mats), del() { mem.mats = {}; mem.matAns = null; } },
     {
       name: 'Y=DATA', size: size(mem.fn.filter((f) => f.row.length).map((f) => [f.row, f.row2])),
@@ -10354,23 +10465,25 @@ function memItems() {
     },
     { name: 'SETUP', size: size(S), del() { resetSetup(); } }
   ];
-  const names = { run: 'HISTORY', stat: 'STAT', eqn: 'EQUATION', table: 'TABLE', recur: 'RECURSION', dyna: 'DYNA MEM', conic: 'CONICS', fin: 'FINANCIAL' };
+  const names = { run: 'SYSTEM', stat: 'STAT', eqn: 'EQUATION', table: 'TABLE', recur: 'RECURSION', dyna: 'DYNA MEM', conic: 'CONICS', fin: 'FINANCE' };
   for (const id in names) {
     const app = UI.apps[id];
     if (app && app.reset && app.save) items.push({ name: names[id], size: size(app.save()), del() { app.reset(); } });
   }
-  return items;
+  return items.sort((a, b) => (a.name < b.name ? -1 : 1));   // по алфавиту
 }
 
 const memoryApp = {
-  sel: 0, top: 0, marks: new Set(),
-  enter() { this.sel = 0; this.top = 0; this.marks = new Set(); },
+  page: 'main', sel: 0, top: 0, marks: new Set(),
+  enter() { this.page = 'main'; this.sel = 0; this.top = 0; this.marks = new Set(); },
   key(k) {
+    if (this.page === 'main') { if (k.id === 'F1') { this.enter(); this.page = 'list'; } return; }
+    if (k.id === 'EXIT') { this.enter(); return; }
     const items = memItems(), n = items.length, f = fIndex(k);
     if (f === 0) { const name = items[this.sel].name; if (this.marks.has(name)) this.marks.delete(name); else this.marks.add(name); return; }
     if (f === 5 || k.id === 'DEL') {
       const todo = this.marks.size ? items.filter((it) => this.marks.has(it.name)) : [items[this.sel]];
-      confirmBox(['Delete Data?', ''], () => { for (const it of todo) it.del(); this.marks = new Set(); });
+      confirmBox(['Delete All The', 'Selected Data?'], () => { for (const it of todo) it.del(); this.marks = new Set(); });
       return;
     }
     if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
@@ -10380,7 +10493,13 @@ const memoryApp = {
   },
   draw() {
     statusBar([]);
-    lcd.text(0, 24, 'Main Memory');
+    if (this.page === 'main') {
+      lcd.text(0, 24, 'Memory Manager', { color: TITLE });
+      lcd.text(0, 72, 'F1:Main Memory');
+      lcd.fmenu([{ l: 'MAIN', k: 'sub' }]);
+      return;
+    }
+    lcd.text(0, 24, 'Main Mem', { color: TITLE });
     const items = memItems();
     for (let r = 0; r < 6; r++) {
       const i = this.top + r;

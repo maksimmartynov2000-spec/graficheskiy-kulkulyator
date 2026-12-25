@@ -123,8 +123,8 @@ near(finPbp(0, [-1000, 400, 400, 400]), 2.5, 'PBP: окупаемость пос
 t.eq(finPbp(5, [100, 200]), 0, 'PBP: нет вложений');
 t.eq(errOf(() => finPbp(0, [-1000, 100, 100])), 'Ma ERROR', 'PBP: не окупается');
 t.eq(errOf(() => finIrr([100, 200, 300])), 'Ma ERROR', 'IRR: поток одного знака');
-t.eq(errOf(() => finNpv(5, [])), 'Dimension ERROR', 'NPV: пустой список');
-t.eq(errOf(() => finIrr([5])), 'Dimension ERROR', 'IRR: один платёж');
+t.eq(errOf(() => finNpv(5, [])), 'No Data', 'NPV: пустой список');
+t.eq(errOf(() => finIrr([5])), 'Not Enough Elements', 'IRR: один платёж');
 
 // ---------- даты ----------
 t.eq(finDays(D(1, 1, 2020), D(12, 31, 2020), '365'), 365, 'дней в високосном году без одного');
@@ -135,6 +135,10 @@ t.eq(finDays(D(1, 1, 1901), D(12, 31, 2099), '365'), 72683, 'весь допус
 t.eq(finDays(D(1, 1, 2020), D(12, 31, 2020), '360'), 360, 'год по правилу 30/360');
 t.eq(finDays(D(1, 31, 2020), D(3, 31, 2020), '360'), 60, '30/360: два месяца с 31-го по 31-е');
 t.eq(finDays(D(1, 15, 2020), D(2, 15, 2020), '360'), 30, '30/360: месяц');
+t.eq(finDays(D(2, 28, 2021), D(3, 31, 2021), '360'), 30, '30/360: конец февраля — это 30-е число');
+t.eq(finDays(D(2, 28, 2021), D(4, 15, 2021), '360'), 45, '30/360: от конца февраля');
+t.eq(finDays(D(2, 29, 2020), D(2, 28, 2021), '360'), 360, '30/360: от конца февраля до конца февраля');
+t.eq(finDays(D(2, 28, 2020), D(3, 31, 2020), '360'), 33, '30/360: 28 февраля в високосном году — не конец месяца');
 t.eq(JSON.stringify(finDateAdd(D(1, 1, 2020), 59, '365')), '{"m":2,"d":29,"y":2020}', 'd1+D: 29 февраля');
 t.eq(JSON.stringify(finDateAdd(D(1, 1, 2020), 60, '365')), '{"m":3,"d":1,"y":2020}', 'd1+D: 1 марта');
 t.eq(JSON.stringify(finDateAdd(D(3, 1, 2021), -1, '365')), '{"m":2,"d":28,"y":2021}', 'd1−D: 28 февраля');
@@ -226,7 +230,7 @@ async function web() {
   await has('Financial(2/2)', 'вторая страница');
   await has('F2:Days Calculation', 'строки второй страницы');
   await K('F6 F2');
-  await has('Compound Interest:End', 'Compound Interest');
+  await has('Compound Interest', 'Compound Interest');
   await K('1 0 EXE 5 EXE NEG 1 0 0 0 EXE 0 EXE DOWN 1 EXE 1 EXE');
   ok(await fin('[f.t.n, f.t.I, f.t.PV, f.t.PY, f.t.CY].join()') === '10,5,-1000,1,1', 'поля записываются по EXE');
   await K('F5');
@@ -251,7 +255,7 @@ async function web() {
   await has('PMT', 'ответ PMT');
   await has('−599.5505252', 'платёж по кредиту');
   await K('F1 F6');
-  await has('Amortization:End', 'переход в Amortization');
+  await has('Amortization', 'переход в Amortization');
   await K('1 EXE 1 2 EXE F1');
   await has('98771.98829', 'BAL после 12 платежей');
   await K('F1 F2');
@@ -259,14 +263,14 @@ async function web() {
   await K('EXIT F5');
   await has('−1228.011712', 'ΣPRN за 12 платежей');
   await K('F1 F6');
-  await has('Compound Interest:End', 'COMPOUND возвращает в Compound Interest');
+  await has('Compound Interest', 'COMPND возвращает в Compound Interest');
   // Setup: платёж в начале периода
   await K('SHIFT MENU');
   await has('Payment', 'Setup: строка Payment');
   await has('Date Mode', 'Setup: строка Date Mode');
   await has('Periods/YR.', 'Setup: строка Periods/YR.');
   await K('F1 EXIT');
-  await has('Compound Interest:Bgn', 'заголовок при платеже в начале периода');
+  await has('→Bgn', 'метка при платеже в начале периода');
   await K('F4');
   await has('−596.5676867', 'PMT при платеже в начале периода');
   await K('F1 SHIFT MENU F2 EXIT EXIT');
@@ -288,7 +292,7 @@ async function web() {
   await K('F3');
   await has('List 1', 'Cash Flow: список по умолчанию');
   await K('F1');
-  await has('Dimension ERROR', 'пустой список — ошибка');
+  await has('No Data', 'пустой список — ошибка');
   await K('EXIT F5 NEG 1 0 0 0 EXE 5 0 0 EXE 6 0 0 EXE 9 9 EXE UP DEL');
   ok(await c.page.evaluate(() => window.__calc.mem.lists[0].map((x) => x.v).join()) === '-1000,500,600', 'платежи записаны в List 1');
   await K('EXIT 1 0 EXE F1');
@@ -300,7 +304,7 @@ async function web() {
   await K('F1 2 EXE');                            // курсор на строке Csh
   await has('List 2', 'смена списка вводом номера');
   await K('DOWN 3 0 EXE');
-  await has('Argument ERROR', 'номер списка вне 1–26');
+  await has('Out of Domain', 'номер списка вне 1–26');
   await K('EXIT AC AC F6 1 EXE EXE');
   await has('List 1', 'выбор списка через LIST');
   await K('EXIT F6');
@@ -316,9 +320,9 @@ async function web() {
   await has('PRD', 'Days: PRD');
   await has('365', 'дней между датами');
   await K('F1 F2');
-  await has('2/29/2020', 'd1+D');
+  await has('02M29D2020Y(SAT)', 'd1+D');
   await K('F1 F3');
-  await has('11/3/2019', 'd1−D');
+  await has('11M03D2019Y(SUN)', 'd1−D');
   await K('F1 SHIFT MENU DOWN F2 EXIT F2');
   await has('Ma ERROR', 'd1+D при годе из 360 дней');
   await K('EXIT F1');
@@ -328,7 +332,9 @@ async function web() {
   await K('F3 5 EXE 2 0 0 EXE 1 0 0 0 0 EXE 1 0 0 0 EXE 2 EXE 1 2 EXE F4');
   await has('DB', 'Depreciation: DB');
   await has('2400', 'DB за второй год');
-  await has('2600', 'RDV после второго года');
+  await K('F6');
+  await has('2600', 'RDV после второго года — в таблице');
+  await K('EXIT');
   await K('F1 F1');
   await has('1800', 'SL');
   await K('F1 EXIT');
@@ -350,10 +356,10 @@ async function web() {
   await has('Financial(1/2)', 'после перезагрузки — начальный экран');
   ok(await fin('[f.t.PV, f.c.Cst, f.d.D, f.b.CPN, f.cf.list].join()') === '10000,40,59,5.75,1', 'значения полей сохранились');
   await c.page.evaluate(() => window.__calc.UI.apps.fin.reset());
-  ok(await fin('[f.t.PV, f.t.PY, f.c.Cst, f.d.D, f.b.RDV].join()') === '0,12,0,0,100', 'reset возвращает значения по умолчанию');
+  ok(await fin('[f.t.PV, f.t.PY, f.c.Cst, f.d.D, f.b.RDV].join()') === '0,12,0,1,0', 'reset возвращает значения по умолчанию');
   // касание строки начального экрана
   await c.page.evaluate(() => { const r = document.getElementById('lcd').getBoundingClientRect(); const ev = new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.3, clientY: r.top + r.height * (84 / 216), bubbles: true, cancelable: true }); document.getElementById('lcd').dispatchEvent(ev); });
-  await has('Compound Interest:End', 'касание строки открывает расчёт');
+  await has('Compound Interest', 'касание строки открывает расчёт');
   // случайные нажатия внутри режима: ни одной необработанной ошибки
   const crashes = await c.page.evaluate(() => {
     let seed = 20261125, bad = 0;

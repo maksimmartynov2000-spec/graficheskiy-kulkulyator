@@ -202,6 +202,35 @@ function infoBox(lines, onClose) {
     draw() { lcd.popup(lines, { w: 300 }); }
   });
 }
+// Окно ввода одного числа: lines — надписи, last — подпись перед вводом («M[1~12]:»). EXE — принять, EXIT — отмена.
+// lo…hi — допустимые целые; first — клавиша, с которой начали ввод
+function askNumber(lines, last, lo, hi, onDone, first) {
+  const w = {
+    lock: true, buf: '',
+    key(k) {
+      if (isDigit(k.id) && !k.alpha && !k.shift) { if (this.buf.length < String(hi).length) this.buf += k.id; }
+      else if (k.id === 'DEL') this.buf = this.buf.slice(0, -1);
+      else if (k.id === 'AC' && this.buf) this.buf = '';
+      else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+      else if (k.id === 'EXE' && this.buf) {
+        const n = Number(this.buf);
+        if (n < lo || n > hi) { this.buf = ''; fail('Out of Domain'); }
+        popModal();
+        onDone(n);
+      }
+    },
+    draw() {
+      lcd.popup([...lines, '', ''], { w: 320, left: true });
+      const h = (lines.length + 2) * 24 + 20, y = Math.max(26, 24 + (168 - h) / 2) + 10 + (lines.length + 1) * 24;
+      lcd.text(32 + 60, y, last + this.buf);
+      UI.sawCursor = true;
+      const x = 92 + [...(last + this.buf)].length * 18 + 1;
+      if (UI.blink) lcd.line(x + .5, y + 2, x + .5, y + 22, '#000', 2);
+    }
+  };
+  pushModal(w);
+  if (first) w.key(first);
+}
 // Выполнить с показом ошибки калькулятора
 function guard(fn, onClose) {
   try { return fn(); } catch (e) {
@@ -212,8 +241,8 @@ function guard(fn, onClose) {
 }
 
 // Строка состояния текущего режима
-function statusBar(tags) {
-  lcd.status(tags, UI.shift ? 'S' : UI.alock ? 'AL' : UI.alpha ? 'A' : null);
+function statusBar(tags, right) {
+  lcd.status(tags, UI.shift ? 'S' : UI.alock ? 'AL' : UI.alpha ? 'A' : null, right);
 }
 const dispTag = () => (S.disp === 'Norm' ? 'Norm' + S.dispN : S.disp + S.dispN);
 const stdTags = () => [S.io, S.angle, dispTag(), S.frac, S.cplx];

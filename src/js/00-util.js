@@ -40,9 +40,9 @@ const S = {
   deriv: 'Off',      // Derivative
   angle: 'Rad',      // Angle: Deg | Rad | Gra
   coord: 'On',       // Coord
-  grid: 'Off',       // Grid: Off | On | Line
-  axes: 'On',        // Axes: On | Off | Scale
-  label: 'Off',      // Label
+  grid: 'Line',      // Grid: Off | On | Line
+  axes: 'Scale',     // Axes: On | Off | Scale
+  label: 'On',       // Label
   disp: 'Norm',      // Display: Fix | Sci | Norm
   dispN: 1,
   graphFunc: 'On',   // Graph Func
@@ -50,7 +50,7 @@ const S = {
   q1q3: 'Std',       // Q1Q3 Type: Std | OnData
   tableVar: 'Range', // Variable (Table)
   ineq: 'Union',     // Ineq Type
-  simul: 'On'        // Simul Graph
+  simul: 'Off'       // Simul Graph
 };
 
 const S_DEF = { ...S };             // заводские значения (для сброса)
