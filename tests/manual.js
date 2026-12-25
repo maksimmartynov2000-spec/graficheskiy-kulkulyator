@@ -1,7 +1,7 @@
 // Сверка с официальной инструкцией Casio (fx-CG10/CG20 Software User's Guide): порядок нажатий и надписи на экране.
 // Каждая проверка — [страница инструкции, что проверяем, нажатия, чего ждём]. Ждём: строка — она есть на экране;
 // '!строка' — её нет; функция — проверка внутри страницы. Перед каждой проверкой память калькулятора чистая.
-//   node tests/manual.js [часть названия]   |   SITE=папка node tests/manual.js — проверить другую сборку
+//   node tests/manual.js [часть названия]   |   SITE=папка SHOW=1 node tests/manual.js — проверить другую сборку (на версии 7 не должна проходить ни одна)
 const { open } = require('./web');
 const L = [];
 const t = (page, what, keys, ...want) => L.push({ page, what, keys, want });
@@ -29,7 +29,7 @@ require('./manual-list')(t, ans);
           if (!ok) miss.push(w);
         }
       } catch (e) { miss.push(String(e).split('\n')[0]); }
-      if (miss.length) { bad++; console.log(`  ✗ ${x.page} ${x.what}: нет «${miss.join('», «')}»\n      экран: ${scr}`); } else pass++;
+      if (miss.length) { bad++; console.log(`  ✗ ${x.page} ${x.what}: нет «${miss.join('», «')}»\n      экран: ${scr}`); } else { pass++; if (process.env.SHOW) console.log(`  ✓ ${x.page} ${x.what}`); }
     }
     if (c.errs.length) { bad++; console.log('  ✗ ошибки страницы: ' + c.errs.slice(0, 3).join('; ')); }
     await c.close();

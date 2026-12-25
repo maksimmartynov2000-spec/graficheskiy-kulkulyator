@@ -15,7 +15,7 @@ const tableApp = {
           mi('SELECT', () => l.select()),
           mi('DELETE', () => l.del()),
           mi('TYPE', [mi('Y=', () => { S.funcType = 'Y='; l.base.reset(); })]),
-          mi('TOOL', [{ l: 'STYLE', get sub() { return l.styleMenu(); } }, { l: 'COLOR', get sub() { return l.colorMenu(); } }]),
+          { l: 'STYLE', get sub() { return l.styleMenu(); } },
           mi('SET', () => this.setRange()),
           mi('TABLE', () => this.make())
         ]
@@ -40,7 +40,7 @@ const tableApp = {
     if (n > 999) fail('Memory ERROR');
     this.cols = [];
     mem.fn.forEach((fn, i) => { if (fn.sel && fnDefined(fn) && fnIsY(fn)) { fnGet(i); this.cols.push(i); } });
-    if (!this.cols.length) fail('No Variable');
+    if (!this.cols.length) fail('No item is\nselected');
     this.xs = Array.from({ length: n }, (_, k) => r15(start + k * step));
     this.r = 0; this.c = 0; this.top = 0; this.left = 0; this.field = null;
     this.mode = 'table';
@@ -74,7 +74,7 @@ const tableApp = {
     if (!vwOk()) fail('Range ERROR');
     const app = this;
     pushModal({
-      key(k) { if (k.id === 'EXIT' || k.id === 'AC') popModal(); },
+      key(k) { if (k.id === 'EXIT' || k.id === 'AC' || (k.shift && k.id === 'F6')) popModal(); else if (k.shift && k.id === 'F3') openVWindow(() => { plotVer++; }); },
       draw() {
         const g = lcd.g;
         lcd.rect(0, 23, LW, LH - 23, '#fff');
@@ -93,13 +93,14 @@ const tableApp = {
   },
 
   key(k) {
+    if (k.shift && k.id === 'F3' && !this.field && !this.list.ed) { openVWindow(() => { plotVer++; }); return; }
     if (this.mode === 'list') { this.list.key(k); return; }
     if (this.field) {
       this.field.key(k, (x) => { this.xs[this.r] = x.v; this.field = null; this.fill(); if (this.r + 1 < this.xs.length) this.r++; this.see(); }, () => { this.field = null; });
       return;
     }
     const f = fIndex(k);
-    if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
+    if (f >= 0) { if (k.shift) return; const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
     const nr = this.xs.length, nc = this.defs.length + 1;
     switch (k.id) {
       case 'UP': this.r = (this.r + nr - 1) % nr; break;
@@ -137,10 +138,10 @@ const tableApp = {
       for (let rr = 0; rr < 5; rr++) {
         const r = this.top + rr;
         if (r >= this.xs.length) break;
-        const v = this.value(r, ci), s = Number.isFinite(v) ? fmtFit(v, 5) : 'ERROR';
+        const v = this.value(r, ci), s = Number.isFinite(v) ? fmtFit(v, 6) : 'ERROR';
         const y = 48 + rr * 24, on = r === this.r && ci === this.c;
         if (on) lcd.rect(x + 1, y, CWD - 2, 24, HILITE);
-        lcd.text(x + CWD - 4 - [...s].length * 18, y, s, { color: on ? '#fff' : '#000' });
+        lcd.text(x + CWD - 3 - [...s].length * 15, y + 2, s, { h: 20, color: on ? '#fff' : ci ? COLORS[mem.fn[this.defs[ci - 1].i].color] : '#000' });      // шесть знаков в ячейке
       }
       if (vx) lcd.line(x + .5, 24, x + .5, 168, '#000', 1);
     });

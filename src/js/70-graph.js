@@ -3,17 +3,17 @@
 const SETUP_GRAPH = ['io', 'drawType', 'graphFunc', 'deriv', 'angle', 'coord', 'grid', 'axes', 'label', 'disp'];
 
 // ---------- экран View Window ----------
-const VW_ROWS = [['Xmin', 'xmin'], [' max', 'xmax'], [' scale', 'xscl'], [' dot', 'dot'], ['Ymin', 'ymin'], [' max', 'ymax'], [' scale', 'yscl'], ['T' + 'θ min', 'tmin'], ['   max', 'tmax'], ['   ptch', 'tptch']];
+const VW_ROWS = [['Xmin', 'xmin'], [' max', 'xmax'], [' scale', 'xscl'], [' dot', 'dot'], ['Ymin', 'ymin'], [' max', 'ymax'], [' scale', 'yscl'], ['T' + 'θmin', 'tmin'], ['  max', 'tmax'], ['  ptch', 'tptch']];
 const VW_MEM = [null, null, null, null, null, null];   // V-MEM: шесть сохранённых окон
 function openVWindow(onClose) {
-  const slots = (fn) => VW_MEM.map((_, n) => mi('V-Win' + (n + 1), () => fn(n)));
+  const slot = (title, fn) => () => { menu.reset(); askNumber([title], 'V-Win[1~6]: ', 1, 6, (n) => fn(n - 1)); };
   const menu = new FMenu([
     mi('INITIAL', () => vwSet('INITIAL')),
     mi('TRIG', () => vwSet('TRIG')),
     mi('STANDRD', () => vwSet('STANDRD')),
     mi('V-MEM', [
-      mi('STORE', slots((n) => { VW_MEM[n] = { ...VW }; menu.reset(); })),
-      mi('RECALL', slots((n) => { if (!VW_MEM[n]) { errorBox('Memory ERROR'); return; } Object.assign(VW, VW_MEM[n]); menu.reset(); }))
+      mi('STORE', slot('Store In', (n) => { VW_MEM[n] = { ...VW }; })),
+      mi('RECALL', slot('Recall From', (n) => { if (!VW_MEM[n]) { errorBox('Memory ERROR'); return; } Object.assign(VW, VW_MEM[n]); }))
     ]),
     mi('SQUARE', [
       mi('Y-BASE', () => { const c = (VW.xmin + VW.xmax) / 2, h = yDot() * GA.w / 2; VW.xmin = r15(c - h); VW.xmax = r15(c + h); menu.reset(); }),
@@ -25,7 +25,9 @@ function openVWindow(onClose) {
     get(key) { return key === 'dot' ? xDot() : VW[key]; },
     put(key, v) {
       if (key === 'dot') { if (!(v > 0)) fail('Ma ERROR'); VW.xmax = r15(VW.xmin + v * GA.w); }
+      else if (key === 'tptch') { if (!v) fail('Range ERROR'); VW.tptch = v; }
       else VW[key] = v;
+      if (key[0] === 't') VW.tptch = Math.abs(VW.tptch) * (VW.tmax < VW.tmin ? -1 : 1);      // max меньше min — шаг отрицательный
     },
     move(d) {
       this.sel = (this.sel + d + VW_ROWS.length) % VW_ROWS.length;
@@ -40,8 +42,8 @@ function openVWindow(onClose) {
       const f = fIndex(k);
       if (f >= 0) { const it = menu.press(f); if (it && it.fn) it.fn(); return; }
       if (k.id === 'UP') this.move(-1);
-      else if (k.id === 'DOWN' || k.id === 'EXE') this.move(1);
-      else if (k.id === 'EXIT') { if (!menu.back()) { popModal(); if (onClose) onClose(); } }
+      else if (k.id === 'DOWN') this.move(1);
+      else if (k.id === 'EXIT' || k.id === 'EXE') { if (k.id === 'EXE' || !menu.back()) { popModal(); if (onClose) onClose(); } }
       else if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
     },
     draw() {
@@ -51,13 +53,14 @@ function openVWindow(onClose) {
         const i = this.top + r;
         if (i >= VW_ROWS.length) break;
         const [label, key] = VW_ROWS[i], y = 48 + r * 24;
-        lcd.text(18, y, label);
-        lcd.text(8 * 18, y, ':');
-        const on = i === this.sel;
-        if (on && this.field) this.field.draw(9 * 18, y + 12, LW - 9 * 18 - 4);
+        const on = i === this.sel, ink = { color: on && !this.field ? '#fff' : '#000' };
+        if (on && !this.field) lcd.rect(0, y, LW - 20, 24, HILITE);
+        lcd.text(0, y, label, ink);
+        lcd.text(7 * 18, y, ':', ink);
+        if (on && this.field) this.field.draw(8 * 18, y + 12, LW - 8 * 18 - 24);
         else {
           const s = fmtFit(this.get(key), 12);
-          lcd.text(9 * 18, y, s, on ? { inv: true } : undefined);
+          lcd.text(8 * 18, y, s, ink);
         }
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 58, 12, '#000');
@@ -111,9 +114,10 @@ const graphApp = {
         menu: (l) => [
           mi('SELECT', () => l.select()),
           mi('DELETE', () => l.del()),
-          mi('TYPE', [...FN_TYPES.slice(0, 4).map((t) => mi(t, () => { S.funcType = t; l.base.reset(); })), null,
+          mi('TYPE', [...FN_TYPES.slice(0, 4).map((t) => mi(t, () => { S.funcType = t; l.base.reset(); })),
+            mi('CONVERT', ['Y=', ...FN_TYPES.slice(4)].map((t) => mi('▶' + t, () => { const q = l.fn(); if (fnDefined(q) && fnIsY(q)) { q.type = t; fnTouch(); } l.base.reset(); }))),
             ...FN_TYPES.slice(4).map((t) => mi(t, () => { S.funcType = t; l.base.reset(); }))]),
-          mi('TOOL', [{ l: 'STYLE', get sub() { return l.styleMenu(); } }, { l: 'COLOR', get sub() { return l.colorMenu(); } }]),
+          mi('TOOL', [{ l: 'STYLE', get sub() { return l.styleMenu(); } }]),
           mi('MODIFY', () => this.modify()),
           mi('DRAW', () => this.show())
         ]
@@ -125,10 +129,11 @@ const graphApp = {
   onSetup() { plotVer++; },
 
   // ---------- переход к графику ----------
-  show() {
+  show(any) {
     if (!vwOk()) fail('Range ERROR');
     const fns = [];
     mem.fn.forEach((fn, i) => { if (fn.sel && fnDefined(fn)) { fnGet(i); fns.push(i); } });
+    if (!fns.length && !any) fail('No item is\nselected');
     const old = this.g;
     this.g = { fns, st: 'view', menu: null, sketch: old ? old.sketch : [], shade: null, orig: { ...VW }, prev: null, tr: null, res: null, pick: null, ptr: null, input: null, note: null };
     this.mode = 'graph';
@@ -138,6 +143,7 @@ const graphApp = {
   key(k) {
     if (this.mode === 'list') {
       if (k.shift && k.id === 'F3' && !this.list.ed) { openVWindow(() => { plotVer++; }); return; }
+      if (k.shift && k.id === 'F6' && !this.list.ed) { this.show(true); return; }      // G⇔T — обратно на график
       this.list.key(k);
       return;
     }
@@ -157,6 +163,8 @@ const graphApp = {
       if (k.id === 'EXIT') { if (!s.menu.back()) s.menu = null; return; }
     }
     if (this.stateKey(k)) return;
+    if (k.shift && k.id === '5') { this.pickFn(s.fns, (i) => { this.toView(); fnFormat(i, () => { plotVer++; }); }); return; }
+    if (k.alpha && k.id === 'DEL') { const n = s.sketch.map((q) => q.t).lastIndexOf('mark'); if (n >= 0) s.sketch.splice(n, 1); return; }
     switch (k.id) {
       case 'LEFT': this.pan(-24, 0); break;
       case 'RIGHT': this.pan(24, 0); break;
@@ -174,7 +182,7 @@ const graphApp = {
   fkey(f) {
     const s = this.g;
     switch (f) {
-      case 0: this.startTrace('trace'); break;
+      case 0: if (s.st === 'trace') this.toView(); else this.startTrace('trace'); break;
       case 1: s.menu = new FMenu(this.zoomMenu()); break;
       case 2: openVWindow(() => { plotVer++; this.toView(); }); break;
       case 3: s.menu = new FMenu(this.sketchMenu()); break;
@@ -219,7 +227,7 @@ const graphApp = {
         done();
       }),
       mi('ORIGINAL', () => { this.keep(); Object.assign(VW, s.orig); done(); }),
-      mi('SQUARE', () => { this.keep(); const cy = (VW.ymin + VW.ymax) / 2, hh = xDot() * GA.h / 2; VW.ymin = r15(cy - hh); VW.ymax = r15(cy + hh); done(); }),
+      mi('SQUARE', () => { this.keep(); const cx = (VW.xmin + VW.xmax) / 2, hw = yDot() * GA.w / 2; VW.xmin = r15(cx - hw); VW.xmax = r15(cx + hw); done(); }),
       mi('ROUND', () => {
         this.keep();
         const rd = (lo, hi, n) => { const d = Number(((hi - lo) / n).toPrecision(2)), c = Math.round((lo + hi) / 2 / d) * d; return [r15(c - d * n / 2), r15(c + d * n / 2)]; };
@@ -272,7 +280,7 @@ const graphApp = {
   },
   moveTr(d) {
     const s = this.g, tr = s.tr;
-    if (tr.t !== undefined) tr.t = Math.max(VW.tmin, Math.min(VW.tmax, r15(tr.t + d * VW.tptch)));
+    if (tr.t !== undefined) tr.t = Math.max(Math.min(VW.tmin, VW.tmax), Math.min(Math.max(VW.tmin, VW.tmax), r15(tr.t + d * VW.tptch)));
     else if (tr.y !== undefined) { const dot = yDot(); tr.y = r15(VW.ymin + (Math.round((tr.y - VW.ymin) / dot) + d) * dot); }
     else {
       // шаг по точкам экрана: считаем от Xmin, чтобы не копилась погрешность (X=1, а не 0.999…)
@@ -296,8 +304,9 @@ const graphApp = {
     const arrowsTrace = () => {
       if (k.id === 'LEFT') { this.moveTr(-1); return true; }
       if (k.id === 'RIGHT') { this.moveTr(1); return true; }
-      if (startsNumber(k) && s.tr.x !== undefined) {
-        this.askNumber('X:', k, (v) => { s.tr.x = v; this.follow(); });
+      const xtt = k.id === 'XTT' && !k.shift && !k.alpha;
+      if ((startsNumber(k) || xtt) && s.tr.x !== undefined) {
+        this.askNumber('X:', xtt ? null : k, (v) => { s.tr.x = v; this.follow(); });
         return true;
       }
       return false;
@@ -344,6 +353,7 @@ const graphApp = {
           if (r.pts.length > 1) { r.i = Math.max(0, Math.min(r.pts.length - 1, r.i + (k.id === 'RIGHT' ? 1 : -1))); this.seeResult(); }
           return true;
         }
+        if (k.id === 'EXE' && r.label !== '∫dx') { const p = r.pts[r.i]; s.sketch.push({ t: 'mark', x: p.x, y: p.y }); return true; }
         return false;
       }
       case 'tangent': case 'normal':
@@ -379,7 +389,11 @@ const graphApp = {
               plotVer++;
             }
             this.toView();
-          } else if (s.st === 'plot') s.sketch.push({ t: 'pt', x: r15(x), y: r15(y) });
+          } else if (s.st === 'plot') {
+            const at = s.sketch.findIndex((q) => q.t === 'pt' && Math.abs(X2P(q.x) - s.ptr.px) < 2 && Math.abs(Y2P(q.y) - s.ptr.py) < 2);
+            if (at >= 0 && (s.plot === 'PlotOff' || s.plot === 'PlotChg')) s.sketch.splice(at, 1);
+            else if (at < 0 && s.plot !== 'PlotOff') s.sketch.push({ t: 'pt', x: r15(x), y: r15(y) });
+          }
           else if (s.st === 'line1' || s.st === 'circ1') { s.box = { x, y }; s.st = s.st === 'line1' ? 'line2' : 'circ2'; }
           else if (s.st === 'line2') { s.sketch.push({ t: 'seg', x1: r15(s.box.x), y1: r15(s.box.y), x2: r15(x), y2: r15(y) }); this.toView(); }
           else if (s.st === 'circ2') { s.sketch.push({ t: 'circ', x: r15(s.box.x), y: r15(s.box.y), r: Math.hypot(x - s.box.x, y - s.box.y) }); this.toView(); }
@@ -402,7 +416,8 @@ const graphApp = {
       for (const key in n) { const v = n[key]; if (Array.isArray(v)) v.forEach((q) => (Array.isArray(q) ? q.forEach(walk) : walk(q))); else if (v && typeof v === 'object' && key !== 'v') walk(v); }
     };
     for (const i of s.fns) { const fn = mem.fn[i]; walk(parse(rowTokens(fn.row))); if (fn.type === 'Param') walk(parse(rowTokens(fn.row2))); }
-    if (!names.size) { this.mode = 'list'; fail('No Variable'); }
+    const bad = !names.size ? 'Requires one\nvariable\nexpression.' : names.size > 5 ? 'Too Many\nVariables' : s.fns.some((i) => fnRel(mem.fn[i].type) !== '=') ? 'Invalid\ngraph type' : '';
+    if (bad) { this.mode = 'list'; fail(bad); }
     s.st = 'modify';
     s.mod = { vars: [...names].sort(), i: 0, step: 1 };
   },
@@ -457,11 +472,11 @@ const graphApp = {
         s.menu = null;
         this.askNumber('Y:', null, (y) => { const fq = fnGet(i).f; this.result('X-CAL', i, scanRoots((x) => fq(x) - y, lo(), hi()).map((x) => ({ x, y }))); });
       })),
-      mi('∫dx', () => this.pickFn(this.yFns(), (i) => {
+      mi('∫dx', [mi('∫dx', () => this.pickFn(this.yFns(), (i) => {
         s.menu = null; s.shade = null;
         s.tr = { k: s.fns.indexOf(i), x: r15(VW.xmin + Math.round(GA.w / 2) * xDot()) };
         s.st = 'intLo';
-      }))
+      }))])
     ];
   },
   follow2(x, y) {                      // показать точку, даже если она за экраном
@@ -487,8 +502,8 @@ const graphApp = {
       mi('Norm', () => this.pickFn(this.yFns(), (i) => { this.startTrace('normal'); s.tr = this.newTr(s.fns.indexOf(i)); })),
       mi('Inverse', () => this.pickFn(this.yFns(), (i) => { s.sketch.push({ t: 'inv', i }); s.menu = null; })),
       null,
-      mi('PLOT', () => { s.menu = null; s.st = 'plot'; s.ptr = { px: 192, py: 120 }; }),
-      mi('LINE', () => { s.menu = null; s.st = 'line1'; s.ptr = { px: 192, py: 120 }; }),
+      mi('PLOT', ['Plot', 'PlotOn', 'PlotOff', 'PlotChg'].map((t) => mi(t, () => { s.menu = null; s.st = 'plot'; s.plot = t; s.ptr = { px: 192, py: 120 }; }))),
+      mi('LINE', [null, mi('F-Line', () => { s.menu = null; s.st = 'line1'; s.ptr = { px: 192, py: 120 }; })]),
       mi('Circle', () => { s.menu = null; s.st = 'circ1'; s.ptr = { px: 192, py: 120 }; }),
       mi('Vertical', () => { s.menu = null; s.st = 'vline'; s.ptr = { px: 192, py: 120 }; }),
       mi('Horz', () => { s.menu = null; s.st = 'hline'; s.ptr = { px: 192, py: 120 }; })
@@ -545,28 +560,32 @@ const graphApp = {
   },
   pointer(px, py, color) { drawPointer(px, py, color); },
   // Подпись внизу: «X=…» слева, «Y=…» справа; строка выше — для пометок
-  coords(a, b, upper) {
+  coords(a, b, upper, side) {
     const off = S.coord === 'Off' && !this.g.input;
-    drawCoords(off ? null : a, off ? null : b, upper, !!this.g.menu);
+    drawCoords(off ? null : a, off ? null : b, upper, !!this.g.menu, side);
   },
-  caption(k, hilite) {
-    if (S.graphFunc === 'Off' && !hilite) return;
+  caption(k, hilite, dy) {
+    dy = dy || 0;
+    if (S.graphFunc === 'Off' && !hilite) return 0;
     const i = this.g.fns[k], fn = mem.fn[i];
     const lay = layRow(fn.row, 1, fn.math !== false, false);
     const h = Math.max(18, lay.a + lay.d + 2) * (fn.type === 'Param' ? 2 : 1);
     const head = fnLabel(i, fn.type, 0) + fnRel(fn.type);
     const w = head.length * 12 + lay.w + 8;
-    lcd.rect(1, GA.top + 1, Math.min(LW - 2, w + (fn.type === 'Param' ? 40 : 0)), h, hilite && UI.blink ? '#000' : '#fff');
+    lcd.rect(1, GA.top + 1 + dy, Math.min(LW - 2, w + (fn.type === 'Param' ? 40 : 0)), h, hilite && UI.blink ? '#000' : '#fff');
     const ink = hilite && UI.blink ? '#fff' : COLORS[fn.color];
-    const c = fnCaption(i, 4, GA.top + 2, ink, 0);
-    if (fn.type === 'Param') fnCaption(i, 4, GA.top + 2 + c.h, ink, 1);
+    const c = fnCaption(i, 4, GA.top + 2 + dy, ink, 0);
+    if (fn.type === 'Param') fnCaption(i, 4, GA.top + 2 + dy + c.h, ink, 1);
     if (hilite) UI.sawCursor = true;
+    return h;
   },
 
   draw() {
     if (this.mode === 'list') { this.list.draw(); return; }
     const s = this.g, g = lcd.g;
-    statusBar(stdTags());
+    const msg = { trace: '[EXE]:Show coordinates', tangent: 'Select run position', normal: 'Select run position', box2: 'Select range end point', modify: 'Use [◀]/[▶]keys, or input.' }[s.st]
+      || (s.st === 'result' && s.res.label !== '∫dx' ? '[EXE]:Show coordinates' : '');
+    if (msg) statusMsg(msg); else statusBar(stdTags());
     lcd.clip(0, GA.top, LW, LH - GA.top);
     drawAxes();
     if (s.shade) {
@@ -592,7 +611,7 @@ const graphApp = {
       else if (sk.t === 'circ') { g.ellipse(X2P(sk.x), Y2P(sk.y), Math.min(4000, sk.r / xDot()), Math.min(4000, sk.r / yDot()), 0, 0, Math.PI * 2); }
       else if (sk.t === 'pt' || sk.t === 'mark') { g.fillStyle = '#000'; g.fillRect(X2P(sk.x) - 1.5, Y2P(sk.y) - 1.5, 3, 3); }
       else if (sk.t === 'inv' && mem.fn[sk.i] && fnDefined(mem.fn[sk.i])) {
-        g.strokeStyle = COLORS[mem.fn[sk.i].color]; g.setLineDash([4, 3]);
+        g.strokeStyle = COLORS.Green;
         const fq = fnGet(sk.i).f;
         let pen = false;
         for (let n = 0; n <= 768; n++) {
@@ -624,9 +643,12 @@ const graphApp = {
       let upper = s.note;
       if (s.st === 'intLo') upper = 'LOWER';
       else if (s.st === 'intHi') upper = 'UPPER';
-      else if (!upper && tr.t !== undefined) upper = (fn.type === 'r=' ? 'θ=' : 'T=') + fmt(tr.t) + (fn.type === 'r=' ? '  r=' + fmt(p.r) : '');
+      else if (!upper && tr.t !== undefined) upper = fn.type === 'r=' ? null : 'T=' + fmt(tr.t);
       else if (!upper && S.deriv === 'On' && tr.x !== undefined) upper = 'dY/dX=' + fmt(snapNice(nDeriv(fnGet(s.fns[tr.k]).f, tr.x)));
-      if (!s.input) this.coords('X=' + fmt(p.x), 'Y=' + fmt(p.y), upper);
+      const sep = fnRel(fn.type) === '=' ? '=' : ':';
+      if (s.input) ;
+      else if (fn.type === 'r=') this.coords('r=' + fmt(p.r), 'θ=' + fmt(tr.t), upper);
+      else this.coords('X' + sep + fmt(p.x), 'Y' + sep + fmt(p.y), upper);
     } else if (s.st === 'modify') {
       const m = s.mod, rows = [...m.vars.map((n) => n + '=' + fmt((mem.vars[n] || RI(0)).v)), 'Step=' + fmt(m.step)];
       const first = Math.max(0, Math.min(m.i - 2, rows.length - 5));
@@ -642,7 +664,8 @@ const graphApp = {
       this.caption(s.fns.indexOf(s.pick.c[s.pick.i]), true);
     } else if (s.st === 'result') {
       const r = s.res, p = r.pts[r.i];
-      if (r.k >= 0) this.caption(r.k);
+      const h = r.k >= 0 ? this.caption(r.k) : 0;
+      if (r.j !== undefined && s.fns.includes(r.j)) this.caption(s.fns.indexOf(r.j), false, h);
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) this.pointer(X2P(p.x), Y2P(p.y), r.k >= 0 ? COLORS[mem.fn[s.fns[r.k]].color] : '#000');
       if (r.label === '∫dx') {
         this.coords(null, null, null);
@@ -650,7 +673,10 @@ const graphApp = {
         lcd.rect(1, y - 17, Math.max(lcd.miniW(t1, { px: 14 }), lcd.miniW(t2, { px: 14 })) + 6, 34, '#fff');
         lcd.mini(4, y - 16, t2, { px: 14 });
         lcd.mini(4, y + 1, t1, { px: 14 });
-      } else this.coords('X=' + fmt(p.x), 'Y=' + fmt(p.y), r.label);
+      } else {
+        if (r.label === 'ROOT' && S.deriv === 'On') { const d = fmt(snapNice(nDeriv(fnGet(s.fns[r.k]).f, p.x))); this.coords(null, null, 'dY/dX=' + d); }
+        this.coords('X=' + fmt(p.x), 'Y=' + fmt(p.y), r.label, true);
+      }
     } else if (s.ptr) {
       const { px, py } = s.ptr;
       if (s.st === 'box2') {

@@ -165,13 +165,13 @@ const { open } = require('./web');
   await K('SHIFT F3 F3 EXIT');
   ok((await vw()).includes('| 10 |'), 'V-Window STANDRD: Xmax = 10');
   // V-MEM: сохранить окно STANDRD, вернуть INITIAL, вызвать из памяти
-  await K('SHIFT F3 F4 F1 F2 F1 EXIT');
+  await K('SHIFT F3 F4 F1 2 EXE F1 EXIT');
   ok((await vw()).includes('| 6.3 |'), 'V-Window INITIAL после сохранения STANDRD');
-  await K('SHIFT F3 F4 F2 F2 EXIT');
+  await K('SHIFT F3 F4 F2 2 EXE EXIT');
   ok((await vw()).includes('| 10 |'), 'V-MEM RECALL возвращает сохранённое окно');
   await K('SHIFT F3 F1 EXIT EXIT EXIT');   // V-Window → меню Zoom → список функций
   // ∫dx от −1 до 1 для x²−2: −10/3
-  await K('F6 F5 F6 F3 EXE NEG 1 EXE EXE 1 EXE EXE');
+  await K('F6 F5 F6 F3 F1 EXE NEG 1 EXE EXE 1 EXE EXE');
   await has('∫dx=−3.333333333', '∫dx по графику');
   await K('EXIT EXIT');
 
@@ -187,7 +187,7 @@ const { open } = require('./web');
   // Trace: EXE отмечает точку; Sketch: отрезок
   await K('F6 F1 EXE');
   eq(await ev(() => window.__calc.UI.apps.graph.g.sketch.filter((q) => q.t === 'mark').length), 1, 'Trace: EXE оставляет отметку точки');
-  await K('EXIT F4 F6 F2 EXE RIGHT RIGHT UP EXE');
+  await K('EXIT F4 F6 F2 F2 EXE RIGHT RIGHT UP EXE');
   eq(await ev(() => window.__calc.UI.apps.graph.g.sketch.filter((q) => q.t === 'seg').length), 1, 'Sketch LINE: отрезок по двум точкам');
   await K('F4 F1 EXIT EXIT');
 

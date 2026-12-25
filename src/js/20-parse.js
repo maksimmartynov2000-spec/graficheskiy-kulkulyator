@@ -249,8 +249,14 @@ function parse(toks) {
       if (!q || !q.n || !Number.isInteger(q.n.v) || q.n.v < 1 || q.n.v > 20) syn();
       i++;
       let arg = null;
-      if (eat('(')) { arg = pRel(); close(')'); }
-      return mk({ k: 'yfn', n: q.n.v, arg });
+      let as = null;
+      if (eat('(')) {                  // Y1(3), Y1(2X) либо Y1(A=−1): значение для другой буквы
+        const v = varOf(pt());
+        if (v !== undefined && lx[i + 1] && lx[i + 1].t === '=') { i += 2; as = v; }
+        arg = pRel();
+        close(')');
+      }
+      return mk({ k: 'yfn', n: q.n.v, arg, as });
     }
     if (t === 'Rnd') { i++; return mk({ k: 'rnd' }); }
     if (t === 'Ran# ') { i++; if (i < lx.length && lx[i].n) i++; return mk({ k: 'call', f: 'ran', args: [] }); }
@@ -584,6 +590,11 @@ function evalNode(n) {
       const f = yfnHook(n.n);
       if (!f) fail('Undefined');
       const sv = fv[VIX.X], x = n.arg ? needNum(evalAst(n.arg)).v : sv;
+      if (n.as && n.as !== 'X') {
+        const ix = VIX[n.as], keep = fv[ix];
+        fv[ix] = x;
+        try { return RF(f(sv), false, false); } finally { fv[ix] = keep; fv[VIX.X] = sv; }
+      }
       try { return RF(f(x), false, false); } finally { fv[VIX.X] = sv; }
     }
     case 'sto': {
@@ -902,13 +913,18 @@ function compileAst(n) {
     }
     case 'dms': { const q = n.q.map(compileAst); return () => q.reduce((s, g, k) => s + g() / 60 ** k, 0); }
     case 'yfn': {
-      const k = n.n, arg = n.arg ? compileAst(n.arg) : null, ix = VIX.X;
+      const k = n.n, arg = n.arg ? compileAst(n.arg) : null, ix = VIX.X, as = n.as && n.as !== 'X' ? VIX[n.as] : -1;
       let depth = 0;
       return () => {
         const f = yfnHook(k);
         if (!f || depth > 8) return NaN;
         const sv = fv[ix];
         depth++;
+        if (as >= 0) {
+          const keep = fv[as];
+          fv[as] = arg();
+          try { return f(sv); } finally { depth--; fv[as] = keep; fv[ix] = sv; }
+        }
         try { return f(arg ? arg() : sv); } finally { depth--; fv[ix] = sv; }
       };
     }

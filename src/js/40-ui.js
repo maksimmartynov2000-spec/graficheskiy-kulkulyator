@@ -215,6 +215,8 @@ function confirmBox(lines, onYes) {
     draw() { lcd.popup([...lines, ' Yes:[F1]', ' No :[F6]'], { w: 290 }); }
   });
 }
+// Строка состояния с сообщением прибора вместо значков
+function statusMsg(text) { statusBar([]); lcd.mini(48, 4, text, { px: 14, bold: false }); }
 function infoBox(lines, onClose) {
   pushModal({
     lock: true,

@@ -142,7 +142,7 @@ const SCREENS = [
 
     // «новая версия» по-другому пишет ответ: повтор не сходится — берётся сохранённая память
     const m = await mem(page);
-    put(304, (h) => { const g = h.replace("e.val = v; mem.ans = v;", "e.val = R(5); mem.ans = e.val;"); if (g === h) throw new Error('не нашёл строку для подмены'); return g; });
+    put(304, (h) => { const g = h.replace("e.val = v;", "e.val = R(5);"); if (g === h) throw new Error('не нашёл строку для подмены'); return g; });
     await page.evaluate(() => { window.__calc.keys('AC 2 MUL 4 EXE 9 9'); });
     const m2 = await mem(page);
     await page.evaluate(() => window.__upd.check()); await page.evaluate(() => window.__hide(true));

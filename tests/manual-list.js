@@ -60,4 +60,31 @@ module.exports = (t, ans) => {
   t('2-41', 'Mat x — то же, что Mat X', R + 'SHIFT ADD SHIFT ADD 4 SHIFT SUB SHIFT SUB STO SHIFT 2 XTT EXE', st('mem.mats.X && mem.mats.X[0][0].v === 4'));
   t('2-42', 'новый размер матрицы стирает содержимое', R + 'SHIFT ADD SHIFT ADD 4 SHIFT SUB SHIFT SUB STO SHIFT 2 ALPHA XTT EXE F3 F3 2 EXE 2 EXE EXE EXIT EXIT', st('mem.mats.A.length === 2 && mem.mats.A[0][0].v === 0'));
   t('2-50', '{2,3}→Dim Mat C', R + 'SHIFT MUL 2 COMMA 3 SHIFT DIV STO OPTN F2 F6 F2 SHIFT 2 ALPHA LN EXE', st('mem.mats.C && mem.mats.C.length === 2 && mem.mats.C[0].length === 3'));
+  // ---------- Graph (гл. 5) ----------
+  const g = 'UI.apps.graph', FN = (...a) => a.map((q) => q + ' EXE').join(' ');
+  t('5-15', 'Y1(A=−1): значение буквы A', 'MENU 5 ALPHA XTT XTT SQR SUB 1 EXE VARS F4 F1 1 LPAR ALPHA XTT SHIFT DOT NEG 1 RPAR EXE F6 SHIFT F1 DOWN 1 EXE', 'X=1', 'Y=−2');
+  t('5-14', 'VARS на пустой строке списка: Y1(2X)', 'MENU 5 XTT SQR EXE VARS F4 F1 1 LPAR 2 XTT RPAR EXE F6 SHIFT F1 DOWN 1 EXE', 'Y=4');
+  t('5-6', 'V-MEM: номер цифрой и EXE', 'MENU 5 SHIFT F3 F3 F4 F1 1 EXE F1 F4 F2 1 EXE', 'Xmin | : | −10');
+  t('5-5', 'V-Window: EXE без ввода закрывает окно', 'MENU 5 SHIFT F3 EXE', 'Graph Func');
+  t('5-6', 'V-Window: Tθ ptch = 0 — ошибка', 'MENU 5 SHIFT F3 UP 0 EXE', 'ERROR');
+  t('α-4', 'DRAW без выбранных функций', 'MENU 5 F6', 'No item is');
+  t('α-4', 'TABLE без выбранных функций', 'MENU 7 F6', 'No item is');
+  t('5-2', 'SHIFT F6 возвращает на график', 'MENU 5 XTT EXE F6 SHIFT F6 SHIFT F6', st(g + '.mode === "graph"'));
+  t('5-17', 'TYPE → CONVERT → Y<', 'MENU 5 XTT EXE UP F3 F5 F3', st('mem.fn[0].type === "Y<"'));
+  t('5-17', 'TOOL: только STYLE, без COLOR', 'MENU 5 XTT EXE UP F4', 'STYLE', '!COLOR', '!TOOL');
+  t('5-16', 'FORMAT: цвет линии цифрой', 'MENU 5 XTT EXE UP SHIFT 5 2 3', 'OK:[EXIT]', st('mem.fn[0].color === "Red"'));
+  t('5-16', 'FORMAT: AC отменяет', 'MENU 5 XTT EXE UP SHIFT 5 1 3 AC', st('mem.fn[0].style === "Normal" && UI.modals.length === 0'), 'SELECT');
+  t('α-4', 'MODIFY без переменной', 'MENU 5 XTT EXE F5', 'Requires one');
+  t('α-4', 'MODIFY: неравенство', 'MENU 5 F3 F6 F1 ALPHA XTT XTT EXE F5', 'Invalid');
+  t('5-8', 'Zoom SQUARE подгоняет X под Y', 'MENU 5 SHIFT F3 NEG 4 EXE 4 EXE EXIT XTT EXE F6 SHIFT F2 F6 F2 SHIFT F3', 'max | : | 6.3', 'Ymin | : | −3.1');
+  t('5-52', 'Trace: повторное нажатие выключает', 'MENU 5 XTT EXE F6 SHIFT F1 SHIFT F1', '!X=0', st(g + '.g.st === "view"'));
+  t('5-52', 'Trace: X,θ,T открывает ввод X', 'MENU 5 XTT SQR EXE F6 SHIFT F1 XTT 3 EXE', 'Y=9', '[EXE]:Show coordinates');
+  t('5-53', 'ALPHA DEL убирает последнюю точку', 'MENU 5 XTT EXE F6 SHIFT F1 EXE RIGHT EXE ALPHA DEL', st(g + '.g.sketch.length === 1'));
+  t('5-57', '∫dx — подменю', 'MENU 5 XTT SQR SUB 2 EXE F6 SHIFT F5 F6 F3 F1 NEG 1 EXE EXE 1 EXE EXE', '∫dx=−3.333333333');
+  t('5-55', 'ROOT при Derivative On показывает производную', 'MENU 5 XTT SQR SUB 1 EXE SHIFT MENU DOWN DOWN DOWN DOWN F1 EXIT F6 SHIFT F5 F1', 'dY/dX=−2');
+  t('5-19', 'Label On подписывает начало координат', 'MENU 5 XTT EXE F6', '| O');
+  // ---------- Table ----------
+  t('5-34', 'Table: SHIFT F3 — V-Window', 'MENU 7 SHIFT F3', 'View Window');
+  t('5-33', 'график из таблицы: SHIFT F6 возвращает', 'MENU 7 XTT EXE F6 F5 SHIFT F6', 'FORMULA');
+  t('5-31', 'в ячейке шесть знаков', 'MENU 7 1 2 3 4 5 6 XTT EXE F6', '| 123456');
 };
