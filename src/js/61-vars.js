@@ -46,7 +46,7 @@ if (typeof stat1 === 'function' && typeof stat2 === 'function' && typeof statReg
     mi('V-WIN', [
       mi('X', [mi('min', 'Xmin'), mi('max', 'Xmax'), mi('scale', 'Xscl'), mi('dot', 'Xdot')]),
       mi('Y', [mi('min', 'Ymin'), mi('max', 'Ymax'), mi('scale', 'Yscl')]),
-      mi('T,θ', [mi('min', 'Tθmin'), mi('max', 'Tθmax'), mi('ptch', 'Tθptch')])
+      mi('T,θ', [mi('min', 'Tθmin'), mi('max', 'Tθmax'), mi('pitch', 'Tθptch')])
     ]),
     mi('FACTOR', ins('Xfct', 'Yfct')),
     mi('STAT', [
@@ -56,6 +56,7 @@ if (typeof stat1 === 'function' && typeof stat2 === 'function' && typeof statReg
     ]),
     mi('GRAPH', [mi('Y', G.YV)]),
     null,
-    mi('TABLE', [mi('Start', 'F Start'), mi('End', 'F End'), mi('pitch', 'F pitch')])
+    mi('TABLE', [mi('Start', 'F Start'), mi('End', 'F End'), mi('Pitch', 'F pitch')]),
+    null
   );
 }

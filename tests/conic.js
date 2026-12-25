@@ -93,13 +93,13 @@ t.eq(pts(props('py2', { A: 0.1, B: -0.2, C: 0.1 }).XICEPT), '(1,0)', 'py2: ка�
 {
   const p = props('e', { A: 5, B: 3, H: 0, K: 0 });
   t.eq(pts(p.FOCUS), '(-4,0) (4,0)', 'эллипс: фокусы');
-  t.eq(pts(p.VERTEX), '(-5,0) (5,0)', 'эллипс: вершины');
+  t.eq(pts(p.VERTEX), '(-5,0) (5,0) (0,-3) (0,3)', 'эллипс: вершины');
   t.eq(pts(p.CENTER), '(0,0)', 'эллипс: центр');
   t.eq(n(p.e), '0.8', 'эллипс: эксцентриситет');
   t.eq(pts(p.XICEPT) + ' / ' + pts(p.YICEPT), '(-5,0) (5,0) / (0,-3) (0,3)', 'эллипс: пересечения с осями');
   const v = props('e', { A: 3, B: 5, H: 1, K: -2 });           // вытянут по вертикали
   t.eq(pts(v.FOCUS), '(1,-6) (1,2)', 'эллипс вертикальный: фокусы');
-  t.eq(pts(v.VERTEX), '(1,-7) (1,3)', 'эллипс вертикальный: вершины');
+  t.eq(pts(v.VERTEX), '(1,-7) (1,3) (-2,-2) (4,-2)', 'эллипс вертикальный: вершины');
   t.eq(n(v.e), '0.8', 'эллипс вертикальный: эксцентриситет');
   const c = props('e', { A: 2, B: 2, H: 0, K: 0 });            // окружность как эллипс
   t.eq(pts(c.FOCUS) + ' e=' + n(c.e), '(0,0) e=0', 'эллипс с A=B: один фокус в центре');
@@ -195,7 +195,7 @@ t.eq(conLineEq({ m: -1, b: 3 }), 'Y=−X+3', 'наклон −1');
 t.eq(conLineEq({ m: 1, b: -1 }), 'Y=X−1', 'наклон 1, отрицательный сдвиг');
 t.eq(conLineEq({ m: 2, b: 0 }), 'Y=2X', 'без свободного члена');
 const menu = (kind) => conSolvItems(kind).map((it) => (it ? it[0] : '·')).join(' ');
-t.eq(menu('parabY'), 'FOCUS VERTEX LENGTH e DIRECTX SYMMETRY X-ICEPT Y-ICEPT', 'G-Solv: парабола');
+t.eq(menu('parabY'), 'FOCUS VERTEX DIRECTX e LENGTH SYMMETRY X-ICEPT Y-ICEPT', 'G-Solv: парабола');
 t.eq(menu('parabX'), menu('parabY'), 'G-Solv: парабола X — те же пункты');
 t.eq(menu('circle'), 'CENTER RADIUS X-ICEPT Y-ICEPT', 'G-Solv: окружность');
 t.eq(menu('ellipse'), 'FOCUS VERTEX CENTER e · X-ICEPT Y-ICEPT', 'G-Solv: эллипс');
@@ -242,9 +242,9 @@ async function web() {
   await has('F5', ['FOCUS', 'VERTEX', 'LENGTH', 'e', 'DIRECTX', '▷'], 'меню G-Solv параболы');
   await has('F1', ['FOCUS', 'X=1', 'Y=−3.75'], 'G-Solv FOCUS');
   await has('F5 F2', ['VERTEX', 'X=1', 'Y=−4'], 'G-Solv VERTEX');
-  await has('F5 F3', ['LENGTH=1'], 'G-Solv LENGTH');
+  await has('F5 F5', ['LENGTH', 'L=1'], 'G-Solv LENGTH');
   await has('F5 F4', ['e=1'], 'G-Solv e');
-  await has('F5 F5', ['DIRECTX', 'Y=−4.25'], 'G-Solv DIRECTX');
+  await has('F5 F3', ['DIRECTX', 'Y=−4.25'], 'G-Solv DIRECTX');
   await has('F5 F6 F1', ['SYMMETRY', 'X=1'], 'G-Solv SYMMETRY');
   await has('F5 F6 F2', ['X-ICEPT', 'X=−1', 'Y=0'], 'G-Solv X-ICEPT: первая точка');
   await has('RIGHT', ['X-ICEPT', 'X=3', 'Y=0'], 'G-Solv X-ICEPT: ► — вторая точка');

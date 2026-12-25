@@ -3,7 +3,7 @@ const { load, makeTok, makeRowStr, runner } = require('./lib');
 const core = load(['00-util.js', '10-num.js', '12-complex.js', '15-numeric.js', '20-parse.js'],
   ['G', 'S', 'mem', 'PRE', 'FNA', 'evalTokens', 'compileTokens', 'numRow', 'fmtNum', 'isNum', 'isL', 'isM', 'CalcError', 'setVar', 'RI',
     'scanRoots', 'scanExtrema', 'nInt', 'nDeriv', 'ratApprox', 'exactRow', 'normCdf', 'normInv',
-    'isCx', 'valRow', 'cxTakeHint', 'CX_POLAR', 'CX_RECT', 'cxText', 'rnd', 'rndSeed']);
+    'isCx', 'valRow', 'cxTakeHint', 'CX_POLAR', 'CX_RECT', 'cxText', 'rnd', 'rndSeed', 'CANT_SOLVE', 'DMS_CMD', 'dmsRow']);
 const { S, mem, evalTokens, compileTokens, numRow, isNum, isL, isM, CalcError } = core;
 const tok = makeTok(core), rs = makeRowStr(core);
 const t = runner();
@@ -224,14 +224,15 @@ C('Rref [[1,2,5][3,4,6]]', '[[1,0,−4][0,1,[9/2]]]');
 // --- численные методы ---
 C('d/dx(X²,3)', '6');
 C('d/dx(X^3,2)', '12');
-C('∫(X²,0,1)', '0.3333333333');
+C('∫(X²,0,1)', '[1/3]');
 C('∫(2X,0,3)', '9');
 C('Σ(X²,X,1,10)', '385');
 C('Σ(1÷K,K,1,4)', '[25/12]');
 C('Solve(X²−2,1)', '1.414213562');
 C('Solve(2X+1=7,0)', '3');
-C('Solve(X²+1,3)', 'Not Found');
-C('Solve(X²+1,0,~100000,100000)', 'Not Found');
+const CS = core.CANT_SOLVE;
+C('Solve(X²+1,3)', CS);
+C('Solve(X²+1,0,~100000,100000)', CS);
 S.angle = 'Rad';
 C('∫(sin X,0,π)', '2');
 C('d/dx(sin X,0)', '1');
@@ -404,12 +405,14 @@ C('InvNormCD(0.975)', '1.959963985');
   C('(~1)^0.5', 'i');
   C('(~8)^(1÷3)', '1+1.732050808i');
   C('³√~8', '−2');
-  C('3ˣ√~8', '−2');
   C('2ˣ√~9', '3i');
   C('√4', '2');
   C('2+3', '5');
   C('(√~4)' + SQ, '−4');
   C('2^0.5', '1.414213562');
+  C('3ˣ√~8', '1+1.732050808i');              // инструкция, 2-35
+  C('√~4', '2i');
+  C('ln (2i)', '0.6931471806+1.570796327i');  // 2-34
   // вид r∠θ
   S.cplx = 'r∠θ'; S.angle = 'Deg';
   C('1+i', '√(2)∠45');
@@ -455,6 +458,35 @@ C('InvNormCD(0.975)', '1.959963985');
   core.rndSeed(2026, 0);
   even(() => core.rnd(), 'Ran#: ровно подряд');
   even((i) => { core.rndSeed(2026, i); return core.rnd(); }, 'Ran#: ровно по нажатиям');
+}
+
+// ---------- сверка с инструкцией (версия 8) ----------
+{
+  const D = core.G.DMS, dec = (v) => (x) => { try { return Math.abs(evalTokens(typeof x === 'string' ? tok(x) : x).v - v) < 1e-9; } catch (e) { return e.type; } };
+  Object.assign(S, { io: 'Math', angle: 'Rad', cplx: 'Real', disp: 'Norm', dispN: 1, frac: 'd/c' });
+  C('∫(2X²+3X+4,1,5)', '[404/3]');                        // 2-30
+  C('∫(X,0,π)', '4.934802201');
+  C('∫(sin X,0,π)', '2');
+  C('√3÷11+√2÷10', '[11√(2)+10√(3)/110]');   // 2-5
+  C('78π×2', '156π'); C('123456π×9', '3490636.164'); C('π÷1000', '3.141592654ᴇ−03'); // 2-6
+  C('SolveN(X²+1)', 'No Solution');                       // 2-27
+  C('sin (1ᴇ20)', 'Ma ERROR');                            // α-14
+  S.angle = 'Deg';
+  C('sin (9ᴇ9)', 'Ma ERROR'); C('sin (3600030)', '[1/2]');
+  t.eq(dec(3)([...'2', D, ...'20', D, ...'30', D, '+', '0', D, ...'39', D, ...'30', D]), true, '2°20′30″+0°39′30″');
+  t.eq(dec(2.5)(['2', D, ...'30', D]), true, '2°30′');
+  t.eq(core.dmsRow(2.255).join(''), '2°15\'18"', '2.255 ▶DMS');
+  t.eq(core.dmsRow(-0.5).join(''), '−0°30\'0"', '−0.5 ▶DMS');
+  S.disp = 'Fix'; S.dispN = 3; mem.ans = core.RI(200); mem.ans = evalTokens(tok('200÷7'));
+  t.eq(evalTokens(['Rnd']).v, 28.571, 'Rnd при Fix 3');   // 2-2
+  S.disp = 'Norm'; S.dispN = 1;
+  mem.lists[0] = [1, 4, 9].map(core.RI); mem.lists[1] = [5, 6, 7].map(core.RI);
+  C('ΔList 1', '{3,5}'); C('List→Mat(1,2)', '[[1,5][4,6][9,7]]');
+  C(['4', '→', 'Dim ', 'List ', '3'], 'Done'); t.eq(mem.lists[2].length, 4, '4→Dim List 3');
+  C(['Int ', '[', '[', '1', '.', '5', ']', ']'], '[[1]]');  // 2-57
+  // место ошибки: 14÷0×2.3 — сразу после нуля
+  try { parsePos('14÷0×2.3'); } catch (e) { t.eq(e.pos + ':' + !!e.after, '3:true', 'место ошибки деления на ноль'); }
+  function parsePos(s) { evalTokens(tok(s)); }
 }
 
 // диапазон калькулятора: от 1ᴇ100 по модулю — Ma ERROR, меньше 1ᴇ−99 — ноль

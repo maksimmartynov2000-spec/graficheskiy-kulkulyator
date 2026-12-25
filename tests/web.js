@@ -24,7 +24,7 @@ function serve(dir) {
 async function open(o) {
   o = o || {};
   fs.mkdirSync(WORK, { recursive: true });
-  const { server, url } = await serve(ROOT);
+  const { server, url } = await serve(process.env.SITE ? path.resolve(process.env.SITE) : ROOT);
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: o.w || 393, height: o.h || 852 }, colorScheme: o.dark ? 'dark' : 'light', deviceScaleFactor: o.dpr || 2, hasTouch: o.touch !== false, serviceWorkers: 'block' });
   const page = await ctx.newPage();

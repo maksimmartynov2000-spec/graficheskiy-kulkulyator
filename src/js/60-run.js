@@ -104,35 +104,39 @@ const MATH_MENU = [
 const notHere = (what) => () => infoBox([what, 'not available', '', 'Press:[EXIT]']);
 const OPTN_RUN = [
   mi('LIST', [mi('List', 'List '), mi('Lst→Mat', 'List→Mat('), mi('Dim', 'Dim '), mi('Fill(', 'Fill('), mi('Seq', 'Seq('),
-    mi('Min', 'Min('), mi('Max', 'Max('), mi('Mean', 'Mean('), mi('Median', 'Median('), mi('Augment', 'Augment('),
+    mi('Min', 'Min('), mi('Max', 'Max('), mi('Mean', 'Mean('), mi('Med', 'Median('), mi('Augment', 'Augment('),
     mi('Sum', 'Sum '), mi('Prod', 'Prod '), mi('Cuml', 'Cuml '), mi('%', 'Percent '), mi('ΔList', 'ΔList ')]),
   mi('MAT/VCT', [mi('Mat', 'Mat '), mi('Mat→Lst', 'Mat→List('), mi('Det', 'Det '), mi('Trn', 'Trn '), mi('Augment', 'Augment('),
     mi('Identity', 'Identity '), mi('Dim', 'Dim '), mi('Fill(', 'Fill('), mi('Ref', 'Ref '), mi('Rref', 'Rref ')]),
   mi('COMPLEX', [mi('i', 'i'), mi('Abs', T('abs', 'Abs ')), mi('Arg', 'Arg '), mi('Conjg', 'Conjg '), null,
     mi('ReP', 'ReP '), mi('ImP', 'ImP '), mi(CX_POLAR, CX_POLAR), mi(CX_RECT, CX_RECT)]),
   mi('CALC', [mi('Solve', 'Solve('), mi('d/dx', T('ddx', 'd/dx(')), mi('d²/dx²', T('d2dx', 'd²/dx²(')), mi('∫dx', T('int', '∫(')), mi('SolveN', 'SolveN('),
-    mi('FMin', 'FMin('), mi('FMax', 'FMax('), mi('Σ(', T('sum', 'Σ(')), mi('logab', T('logab', 'logab(')), mi('Int÷', 'Int÷'),
+    mi('FMin', 'FMin('), mi('FMax', 'FMax('), mi('Σ(', T('sum', 'Σ(')), mi('logab', T('logab', 'logab(')), null, mi('Int÷', 'Int÷'),
     mi('Rmdr', 'Rmdr')]),
-  mi('STAT', [
-    mi('DIST', [mi('NORM', [mi('Npd', 'NormPD('), mi('Ncd', 'NormCD('), mi('InvN', 'InvNormCD(')]),
+  mi('STAT', [null, null,              // F1 и F2 — x̂ и ŷ, их здесь нет
+    mi('DIST', [mi('NORM', [mi('Npd', 'NormPD('), mi('Ncd', 'NormCD('), mi('InvN', 'InvNormCD(')]), null, null, null,
       mi('BINOMIAL', [mi('Bpd', 'BinomialPD('), mi('Bcd', 'BinomialCD(')]),
-      mi('POISSON', [mi('Ppd', 'PoissonPD('), mi('Pcd', 'PoissonCD(')])]),
+      mi('POISSON', [mi('Ppd', 'PoissonPD('), mi('Pcd', 'PoissonCD(')]), null, null]),
     mi('StdDev', 'StdDev('), mi('Var', 'Variance(')]),
   mi('CONVERT', notHere('Unit conversion')),
   mi('HYPERBL', [mi('sinh', 'sinh '), mi('cosh', 'cosh '), mi('tanh', 'tanh '), mi('sinh' + G.INV, 'sinh' + INVS), mi('cosh' + G.INV, 'cosh' + INVS), mi('tanh' + G.INV, 'tanh' + INVS)]),
   mi('PROB', [mi('x!', '!'), mi('nPr', G.PERM), mi('nCr', G.COMB),
-    mi('RAND', [mi('Ran#', 'Ran# '), mi('Int', 'RanInt#('), mi('Norm', 'RanNorm#('), mi('Bin', 'RanBin#('), mi('List', 'RanList#(')]),
-    mi('P(', 'P('), mi('Q(', 'Q('), mi('R(', 'R(')]),
-  mi('NUMERIC', [mi('Abs', T('abs', 'Abs ')), mi('Int', 'Int '), mi('Frac', 'Frac '), mi('Intg', 'Intg '), mi('RndFix', 'RndFix('),
+    mi('RAND', [mi('Ran#', 'Ran# '), mi('Int', 'RanInt#('), mi('Norm', 'RanNorm#('), mi('Bin', 'RanBin#('), mi('List', 'RanList#(')]), null,
+    mi('P(', 'P('), mi('Q(', 'Q('), mi('R(', 'R('), mi('t(', 't(')]),
+  mi('NUMERIC', [mi('Abs', T('abs', 'Abs ')), mi('Int', 'Int '), mi('Frac', 'Frac '), mi('Rnd', 'Rnd'), mi('Intg', 'Intg '), mi('RndFix', 'RndFix('),
     mi('GCD', 'GCD('), mi('LCM', 'LCM('), mi('MOD', 'MOD('), mi('MOD_Exp', 'MOD_Exp(')]),
-  mi('ANGLE', [mi('°', '°'), mi('r', G.RAD), mi('g', G.GRA), mi('Pol(', 'Pol('), mi('Rec(', 'Rec(')])
+  mi('ANGLE', [mi('°', '°'), mi('r', G.RAD), mi('g', G.GRA), mi('°’”', G.DMS), mi('←°’”', () => runApp.toDms()), mi('Pol(', 'Pol('), mi('Rec(', 'Rec('), mi(DMS_CMD, DMS_CMD)])
 ];
 const VARS_RUN = [null, null, null, mi('GRAPH', [mi('Y', G.YV)])];
 
+// Что само подставляет Ans перед собой сразу после ответа (меню OPTN)
+const ANS_INS = new Set(['!', G.PERM, G.COMB, 'Int÷', 'Rmdr', '°', G.RAD, G.GRA, G.DMS, DMS_CMD, CX_POLAR, CX_RECT]);
 const ANS_KEYS = new Set(['ADD', 'SUB', 'MUL', 'DIV', 'POW', 'SQR', 'STO']);
 
 const runApp = {
-  hist: [], ed: null, sel: -1, off: 0, menu: null, base: null,
+  // sel — выбранная запись истории (−1 — строка ввода), onAns — выбран её ответ, asx — его сдвиг вбок;
+  // rep — какое прошлое выражение вызвано в Line (там история не правится, а повторяется)
+  hist: [], ed: null, sel: -1, onAns: false, asx: 0, rep: -1, off: 0, menu: null, base: null,
 
   enter() {
     if (!this.ed) this.ed = new MathEd(S.io === 'Math');
@@ -141,7 +145,7 @@ const runApp = {
   },
   syncMode() {
     const m = S.io === 'Math';
-    if (this.ed.math !== m) { this.ed = new MathEd(m); this.sel = -1; }
+    if (this.ed.math !== m) { this.ed = new MathEd(m); this.toEnd(); }
   },
   setBase() {
     const items = [
@@ -154,37 +158,68 @@ const runApp = {
     this.menu = this.base;
   },
   // экран такой же, как сразу после входа в режим (см. 92-resume.js)
-  fresh() { return this.sel < 0 && this.ed.empty && this.menu === this.base && this.menu.depth === 1 && this.menu.top.page === 0; },
+  fresh() { return this.sel < 0 && this.rep < 0 && this.ed.empty && this.menu === this.base && this.menu.depth === 1 && this.menu.top.page === 0; },
   setup() { return SETUP_RUN; },
   onSetup() { this.syncMode(); this.setBase(); },
 
-  jump(i) {
-    if (i < 0 || !this.hist.length) { this.sel = -1; this.ed.clear(); return; }
-    this.sel = 0; this.ed.set(this.hist[0].row);
+  toEnd() { this.sel = -1; this.onAns = false; this.rep = -1; if (!this.ed.empty) this.ed.clear(); },
+  pick(i, ans) { this.sel = i; this.onAns = !!ans; this.asx = 0; this.ed.set(this.hist[i].row, true); },
+  jump(i) { if (i < 0 || !this.hist.length || !this.ed.math) this.toEnd(); else this.pick(0); },
+  // ▲ ▼ по истории: выражение и ответ — отдельные остановки
+  walk(d) {
+    if (d < 0) {
+      if (this.onAns) this.pick(this.sel);
+      else { const t = this.sel < 0 ? this.hist.length - 1 : this.sel - 1; if (t >= 0) this.pick(t, true); }
+    } else if (this.sel >= 0) {
+      if (!this.onAns) this.pick(this.sel, true);
+      else if (this.sel + 1 < this.hist.length) this.pick(this.sel + 1);
+      else this.toEnd();
+    }
+  },
+  // Line: ▲ — предыдущее вычисление, ▼ — следующее; правка создаёт новое, старая запись остаётся
+  replay(d) {
+    const n = this.hist.length, t = this.rep < 0 ? (d < 0 ? n - 1 : -1) : this.rep + d;
+    if (t < 0) return;
+    if (t >= n) { this.rep = -1; this.ed.clear(); return; }
+    this.rep = t; this.ed.set(this.hist[t].row);
   },
   delLine() {
     if (this.sel < 0) return;
     this.hist.splice(this.sel, 1);
-    if (this.sel >= this.hist.length) { this.sel = -1; this.ed.clear(); } else this.ed.set(this.hist[this.sel].row);
+    if (this.sel >= this.hist.length) this.toEnd(); else this.pick(this.sel, this.onAns);
   },
 
   // Вычислить строку → запись истории. Ошибки калькулятора пробрасываются
   run1(row, math, show) {
     const e = { row, math, kind: 'num', val: null, mode: 'auto', frac: null, form: null };
     cxTakeHint();
-    const v = evalTokens(rowTokens(row));
-    if (isNum(v) || isCx(v)) { e.val = v; mem.ans = v; e.form = cxTakeHint(); }   // form — вид ответа по команде ▶r∠θ / ▶a+bi
-    else if (isL(v)) { e.kind = 'done'; mem.listAns = v.a; if (show) listView('Ans', v.a); }
-    else if (isM(v)) { e.kind = 'done'; mem.matAns = v.m; if (show) matView('Ans', v.m); }
-    else e.kind = 'done';
+    const toks = rowTokens(row), v = evalTokens(toks);
+    if (isNum(v) || isCx(v)) {
+      e.val = v;
+      if (math || !toks.includes('→')) mem.ans = v;      // в Line запись в память Ans не меняет
+      e.form = cxTakeHint();                             // вид ответа по команде ▶r∠θ, ▶a+bi, ▶DMS
+    } else if (isL(v)) {               // в Math список до 20 чисел и матрица до 6×6 видны прямо в истории
+      mem.listAns = v.a;
+      if (math && v.a.length <= 20) { e.kind = 'list'; e.val = v.a; } else { e.kind = 'done'; if (show) listView('ListAns', v.a); }
+    } else if (isM(v)) {
+      mem.matAns = v.m;
+      if (math && v.m.length <= 6 && v.m[0].length <= 6) { e.kind = 'mat'; e.val = v.m; } else { e.kind = 'done'; if (show) matView('MatAns', v.m); }
+    } else e.kind = 'done';
     return e;
   },
   exe() {
+    try { this.exe1(); } catch (e) {
+      if (e instanceof CalcError && !this.ed.empty) edToError(this.ed, e);      // курсор — на место ошибки
+      throw e;
+    }
+  },
+  exe1() {
     if (this.ed.empty) {
       if (this.sel >= 0 || !this.hist.length) return;
       const last = this.hist[this.hist.length - 1];
       this.hist.push(this.run1(cloneRow(last.row), last.math, true));
-    } else if (this.sel >= 0) {
+    } else if (this.onAns) return;
+    else if (this.sel >= 0) {
       const at = this.sel;
       this.hist[at] = this.run1(this.ed.get(), this.ed.math, at === this.hist.length - 1);
       for (let i = at + 1; i < this.hist.length; i++) {
@@ -195,13 +230,21 @@ const runApp = {
       }
     } else this.hist.push(this.run1(this.ed.get(), this.ed.math, true));
     if (this.hist.length > 60) this.hist.splice(0, this.hist.length - 60);
-    this.sel = -1;
-    this.ed.clear();
+    this.toEnd();
+  },
+  // последний (или выбранный) ответ — в градусы, минуты, секунды и обратно
+  toDms() {
+    const e = this.hist[this.sel >= 0 ? this.sel : this.hist.length - 1];
+    if (e && e.kind === 'num' && !isCx(e.val)) e.form = e.form === 'dms' ? null : 'dms';
   },
   toggleSD(shift) {
     const e = this.sel >= 0 ? this.hist[this.sel] : this.hist[this.hist.length - 1];
+    if (e && (e.kind === 'list' || e.kind === 'mat')) {
+      if (!shift && e.val.flat().some((x) => valExact(x, e.math, null))) e.mode = e.mode === 'dec' ? 'auto' : 'dec';
+      return;
+    }
     if (!e || e.kind !== 'num') return;
-    if (isCx(e.val) || e.form === 'polar') { if (!shift) cxToggleSD(e); return; }
+    if (isCx(e.val) || e.form === 'polar' || e.form === 'dms') { if (!shift) cxToggleSD(e); return; }
     const form = () => { const sv = S.frac; if (e.frac) S.frac = e.frac; try { return exactForm(e.val, e.math); } finally { S.frac = sv; } };
     if (shift) {
       if (!e.val.ex || !exIsRat(e.val.ex) || exIsInt(e.val.ex)) return;
@@ -230,7 +273,8 @@ const runApp = {
       const it = this.menu.press(f);
       if (it && it.fn) it.fn();
       else if (it && it.ins !== undefined) {
-        if (ed.empty && this.sel < 0 && ['!', G.PERM, G.COMB, 'Int÷', 'Rmdr'].includes(it.ins)) ed.ins('Ans');
+        if (this.onAns) this.toEnd();
+        if (ed.empty && this.sel < 0 && ANS_INS.has(it.ins)) ed.ins('Ans');
         edInsert(ed, it.ins);
       }
       return;
@@ -243,37 +287,42 @@ const runApp = {
       case 'VARS': if (!k.shift) this.menu = new FMenu(VARS_RUN); return;
       case 'EXE': this.exe(); return;
       case 'AC':
-        if (ed.empty && this.sel >= 0) this.sel = -1;
-        ed.clear();
+        if (this.onAns || (ed.empty && this.sel >= 0)) this.toEnd(); else { ed.clear(); this.rep = -1; }
         return;
       case 'SD': this.toggleSD(k.shift); return;
       case '4': if (k.shift) { openCatalog(ed); return; } break;
       default:
     }
     if (!k.shift && !k.alpha && (k.id === 'UP' || k.id === 'DOWN')) {
-      if (ed.vert(k.id === 'UP' ? -1 : 1)) return;
-      if (k.id === 'UP') {
-        const t = this.sel < 0 ? this.hist.length - 1 : this.sel - 1;
-        if (t >= 0) { this.sel = t; ed.set(this.hist[t].row); }
-      } else if (this.sel >= 0) {
-        if (this.sel + 1 < this.hist.length) { this.sel++; ed.set(this.hist[this.sel].row); } else { this.sel = -1; ed.clear(); }
-      }
+      const d = k.id === 'UP' ? -1 : 1;
+      if (!this.onAns && ed.vert(d)) return;
+      if (ed.math) this.walk(d); else this.replay(d);
       return;
     }
+    if (this.onAns) {                  // выбран ответ: ◄ ► двигают длинный ответ, набор — в новой строке
+      if (!k.shift && !k.alpha && (k.id === 'LEFT' || k.id === 'RIGHT')) { this.asx += k.id === 'LEFT' ? -54 : 54; return; }
+      if (k.id === 'DEL' || k.shift && k.id === 'DEL') return;
+      this.toEnd();
+    }
     if (!k.shift && !k.alpha && (k.id === 'LEFT' || k.id === 'RIGHT') && ed.empty && this.sel < 0) {
-      // после расчёта ◄ ► возвращают последнее выражение для правки
-      if (this.hist.length) ed.set(this.hist[this.hist.length - 1].row, k.id === 'RIGHT');
+      // Line: после расчёта ◄ ► возвращают последнее выражение для правки (в Math для этого есть история)
+      if (this.hist.length && !ed.math) ed.set(this.hist[this.hist.length - 1].row, k.id === 'RIGHT');
       return;
     }
     if (edNav(ed, k)) return;
-    if (ed.empty && this.sel < 0 && !k.alpha && ((!k.shift && ANS_KEYS.has(k.id)) || (k.shift && k.id === 'RPAR'))) ed.ins('Ans');
+    if (ed.empty && this.sel < 0 && !k.alpha && ((!k.shift && ANS_KEYS.has(k.id)) || (k.shift && (k.id === 'RPAR' || (k.id === 'POW' && !ed.math))))) ed.ins('Ans');
     typeKey(ed, k);
   },
 
   entryRow(e) {
     const sv = S.frac;
     if (e.frac) S.frac = e.frac;
-    try { return valRow(e.val, e.mode, e.math, e.form); } finally { S.frac = sv; }
+    const cell = (x) => valRow(x, e.mode, true, null);
+    try {
+      if (e.kind === 'list') return ['{', ...e.val.flatMap((x, i) => (i ? [',', ...cell(x)] : cell(x))), '}'];
+      if (e.kind === 'mat') return [{ t: 'mat', c: e.val[0].length, s: e.val.flat().map(cell) }];
+      return valRow(e.val, e.mode, e.math, e.form);
+    } finally { S.frac = sv; }
   },
 
   draw() {
@@ -288,17 +337,18 @@ const runApp = {
       active = blocks.length - 1;
     };
     this.hist.forEach((e, i) => {
-      if (i === this.sel) edBlock();
+      if (i === this.sel && !this.onAns) edBlock();
       else {
         const lay = layRow(e.row, 0, e.math, false);
         const a = Math.max(12, lay.a), d = Math.max(12, lay.d);
         blocks.push({ h: Math.ceil(a + d), a, lay });
       }
-      if (e.kind === 'num') {
+      if (i === this.sel && this.onAns) active = blocks.length;
+      if (e.kind === 'num' || e.kind === 'list' || e.kind === 'mat') {
         const lay = layStatic(this.entryRow(e));
         const a = Math.max(12, lay.a), d = Math.max(12, lay.d);
-        blocks.push({ h: Math.ceil(a + d), a, lay, right: true });
-      } else blocks.push({ h: 24, a: 12, text: e.kind === 'err' ? e.err : 'Done' });
+        blocks.push({ h: Math.ceil(a + d), a, lay, right: true, on: i === this.sel && this.onAns });
+      } else blocks.push({ on: i === this.sel && this.onAns, h: 24, a: 12, text: e.kind === 'err' ? e.err : 'Done' });
     });
     if (this.sel < 0) edBlock();
     let total = 0;
@@ -307,7 +357,7 @@ const runApp = {
     let off = this.off;
     if (this.sel < 0) off = Math.max(0, total - vh);
     else {
-      const b = blocks[active], nb = blocks[active + 1];
+      const b = blocks[active], nb = this.onAns ? null : blocks[active + 1];
       const bottom = nb ? nb.y + nb.h : b.y + b.h;
       if (bottom > off + vh) off = bottom - vh;
       if (b.y < off) off = b.y;
@@ -319,11 +369,21 @@ const runApp = {
       const y = top + b.y - off;
       if (y + b.h < top || y > top + vh) continue;
       const yc = y + b.a;
-      if (b.edit) { lcd.unclip(); lcd.clip(0, top, LW, vh); drawEd(ed, 1, yc, LW - 2); }
-      else if (b.text) lcd.text(LW - 2 - b.text.length * 18, y, b.text);
-      else if (b.right) drawLay(b.lay, Math.max(1, LW - 2 - b.lay.w), yc);
+      if (b.edit) { lcd.unclip(); lcd.clip(0, top, LW, vh); drawEd(ed, 1, yc, LW - 6); }
+      else if (b.text) { if (b.on) lcd.rect(0, y, LW, b.h, '#000'); lcd.text(LW - 6 - b.text.length * 18, y, b.text, { color: b.on ? '#fff' : '#000' }); }
+      else if (b.right) {
+        const over = b.lay.w - (LW - 8), ink = b.on ? '#fff' : '#000';
+        if (b.on) { lcd.rect(0, y, LW, b.h, '#000'); this.asx = Math.max(0, Math.min(this.asx, Math.max(0, over))); }
+        const sx = b.on ? this.asx : 0;
+        drawLay(b.lay, Math.max(1, LW - 6 - b.lay.w) - sx, yc, ink);
+        // ◄ ► — ответ продолжается за краем экрана
+        for (const [ch, x, need] of [['◀', 0, sx > 0], ['▶', LW - 16, over > sx]]) if (need) { lcd.rect(x, y, 12, b.h, b.on ? '#000' : '#fff'); lcd.glyph(ch, x + 6, yc, 14, b.on ? '#00e000' : '#e000e0'); }
+      }
       else { drawLay(b.lay, 1, yc); if (b.lay.w > LW - 2) { lcd.rect(LW - 12, y, 12, b.h, '#fff'); lcd.glyph('▶', LW - 6, yc, 14, '#000'); } }
     }
+    // полоса прокрутки: чем короче, тем длиннее история
+    if (total > vh) lcd.rect(LW - 3, top + (off / total) * vh, 3, Math.max(8, (vh / total) * vh), '#000080');
+    else lcd.rect(LW - 3, top, 3, vh, '#000080');
     lcd.unclip();
     lcd.fmenu(this.menu.labels());
   },

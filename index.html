@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="7">
+<meta name="app-build" content="8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#d9dde3" media="(prefers-color-scheme: light)">
@@ -467,7 +467,8 @@ const G = {
   YV: '',    // Y графика: Y1, Y2…
   SXN: '',   // σ с индексом x (σx)
   BOX: '',   // пустое место шаблона
-  DX: ''     // «d» в d/dx (не переменная)
+  DX: '',     // «d» в d/dx (не переменная)
+  DMS: ''      // ° ′ ″ — градусы, минуты, секунды (2°20°30°)
 };
 
 // Настройки экрана Setup — общие для всех режимов
@@ -481,9 +482,9 @@ const S = {
   deriv: 'Off',      // Derivative
   angle: 'Rad',      // Angle: Deg | Rad | Gra
   coord: 'On',       // Coord
-  grid: 'Off',       // Grid: Off | On | Line
-  axes: 'On',        // Axes: On | Off | Scale
-  label: 'Off',      // Label
+  grid: 'Line',      // Grid: Off | On | Line
+  axes: 'Scale',     // Axes: On | Off | Scale
+  label: 'On',       // Label
   disp: 'Norm',      // Display: Fix | Sci | Norm
   dispN: 1,
   graphFunc: 'On',   // Graph Func
@@ -491,7 +492,7 @@ const S = {
   q1q3: 'Std',       // Q1Q3 Type: Std | OnData
   tableVar: 'Range', // Variable (Table)
   ineq: 'Union',     // Ineq Type
-  simul: 'On'        // Simul Graph
+  simul: 'Off'       // Simul Graph
 };
 
 const S_DEF = { ...S };             // заводские значения (для сброса)
@@ -755,7 +756,8 @@ function numFromLiteral(mant, exp) {
 }
 
 // Приближение дробью (для S⇔D, когда точной формы нет)
-function ratApprox(v) {
+// tol — допуск, len — сколько всего цифр может быть в числителе и знаменателе
+function ratApprox(v, tol, len) {
   if (!Number.isFinite(v) || Math.abs(v) > 1e10) return null;
   const neg = v < 0, x0 = Math.abs(v);
   if (Number.isInteger(x0)) return exInt(v);
@@ -765,8 +767,8 @@ function ratApprox(v) {
     const h = a * h1 + h0, k = a * k1 + k0;
     if (h > 1e10 || k > 1e9) return null;
     h0 = h1; h1 = h; k0 = k1; k1 = k;
-    if (Math.abs(h / k - x0) <= 4e-15 * Math.max(1, x0)) {
-      if (String(h).length + String(k).length > 9) return null;
+    if (Math.abs(h / k - x0) <= (tol || 4e-15) * Math.max(1, x0)) {
+      if (String(h).length + String(k).length > (len || 9)) return null;
       return exRat(neg ? -h : h, k);
     }
     const f = x - a;
@@ -818,8 +820,9 @@ function exactRow(ex) {
   const I = (n) => D(String(Math.abs(n)));
   if (ex.pi) {
     const [n, d] = t[0];
-    if (digitsOf(n) + digitsOf(d) > 9) return null;
-    const sign = n < 0 ? ['−'] : [], an = Math.abs(n);
+    const sign = n < 0 ? ['−'] : [], an = Math.abs(n), w = Math.floor(an / d);
+    // nπ — пока n меньше миллиона; (a b/c)π — не больше 8 цифр в a, b и c, в знаменателе не больше трёх
+    if (d === 1 ? an >= 1e6 : digitsOf(d) > 3 || (w ? digitsOf(w) : 0) + digitsOf(an - w * d) + digitsOf(d) > 8) return null;
     if (d === 1) return [...sign, ...(an === 1 ? [] : I(an)), 'π'];
     return [...sign, tplFrac(I(an), I(d)), 'π'];
   }
@@ -836,9 +839,9 @@ function exactRow(ex) {
   }
   // корни: (a√b + c√d)/e
   const lcm = t.length === 2 ? (t[0][1] / igcd(t[0][1], t[1][1])) * t[1][1] : t[0][1];
-  if (lcm >= 100) return null;
+  // пределы проверяются до приведения к общему знаменателю: √3/11+√2/10 = (10√3+11√2)/110
+  if (t.some(([n, d, r]) => d >= 100 || r >= 1000 || Math.abs(n) >= 100)) return null;
   let terms = t.map(([n, d, r]) => [n * (lcm / d), r]);
-  if (terms.some(([a, r]) => Math.abs(a) >= 100 || r >= 1000)) return null;
   if (terms.length === 2 && terms[0][0] < 0 && terms[1][0] > 0) terms = [terms[1], terms[0]];
   const body = ([a, r]) => (r === 1 ? I(a) : [...(Math.abs(a) === 1 ? [] : I(a)), tplSqrt(I(r))]);
   if (terms.length === 1) {
@@ -988,7 +991,8 @@ function cxExp(z) {
 function cxLn(z) {
   const r = cxAbs(z);
   if (r.v === 0) fail('Ma ERROR');
-  return CX(RF(r15(Math.log(r.v)), !!r.ex, r.dec), cxArg(z, true));
+  const re = RF(r15(Math.log(r.v)), !!r.ex, r.dec), im = cxArg(z, true);
+  return CX(re, re.ex || !im.ex ? im : R(im.v, null, im.dec));        // ln 2i = 0.693…+1.570…i: с десятичной частью π не показывается
 }
 function cxLog(z) {
   const r = cxAbs(z);
@@ -1084,8 +1088,16 @@ function cxRow(z, mode, math, form) {
   row.push('i');
   return row;
 }
+// Градусы, минуты, секунды: 2°15'18"
+function dmsRow(v) {
+  const a = Math.abs(v), t = Math.round(a * 360000);              // сотые доли секунды
+  if (a >= 1e7) return [...fmtNum(v)];
+  const d = Math.floor(t / 360000), m = Math.floor(t / 6000) % 60, s = (t % 6000) / 100;
+  return [...((v < 0 && t ? '−' : '') + d + '°' + m + "'" + s + '"')];
+}
 // Строка ответа для любого числа — вещественного или комплексного
 function valRow(x, mode, math, form) {
+  if (form === 'dms' && !isCx(x)) return dmsRow(x.v);
   return isCx(x) || form === 'polar' ? cxRow(x, mode, math, form) : numRow(x, mode, math);
 }
 // Есть ли у числа точная запись, отличная от десятичной (для S⇔D)
@@ -1096,6 +1108,7 @@ function valExact(x, math, form) {
 }
 // S⇔D для комплексного ответа: обе части разом. e — запись истории {val, mode, math, form}
 function cxToggleSD(e) {
+  if (e.form === 'dms') { e.form = null; return; }
   if (!valExact(e.val, e.math, e.form)) return;
   const shown = e.mode !== 'dec' && (e.mode === 'exact' || !e.val.dec);
   e.mode = shown ? 'dec' : 'exact';
@@ -1494,6 +1507,7 @@ function poisCd(lo, hi, mu) {
 class LList { constructor(a) { this.a = a; } }
 class Mat { constructor(m) { this.m = m; } }
 const DONE = { done: true };
+const CANT_SOLVE = 'Can\'t Solve!\nAdjust initial\nvalue or bounds.\nThen try again';
 const isL = (x) => x instanceof LList;
 const isM = (x) => x instanceof Mat;
 const needNum = (x) => { if (isCx(x)) fail('Non-Real ERROR'); if (!isNum(x)) fail('Argument ERROR'); return x; };
@@ -1523,15 +1537,15 @@ const FNA = new Map([
   ['StdDev(', 'stddev'], ['Variance(', 'variance'],
   ['Augment(', 'augment'], ['Fill(', 'fill'], ['SortA(', 'sorta'], ['SortD(', 'sortd'],
   ['List→Mat(', 'l2m'], ['Mat→List(', 'm2l'],
-  ['P(', 'Pz'], ['Q(', 'Qz'], ['R(', 'Rz'],
+  ['P(', 'Pz'], ['Q(', 'Qz'], ['R(', 'Rz'], ['t(', 'tz'],
   ['NormPD(', 'normpd'], ['NormCD(', 'normcd'], ['InvNormCD(', 'invnorm'],
   ['BinomialPD(', 'binpd'], ['BinomialCD(', 'bincd'], ['PoissonPD(', 'poipd'], ['PoissonCD(', 'poicd']
 ]);
 const RELS = new Set(['=', '≠', '>', '<', '≥', '≤']);
 // Величины из меню VARS (Xmin, x̄, Strt…): знак → функция, дающая текущее значение. Заполняется в 61-vars.js
 const EXT_VARS = new Map();
-const CX_POLAR = '▶r∠θ', CX_RECT = '▶a+bi';   // команды в конце выражения: показать ответ как r∠θ или как a+bi
-let cxHint = null;                            // какой вид ответа запрошен в последнем расчёте ('polar' | 'rect')
+const CX_POLAR = '▶r∠θ', CX_RECT = '▶a+bi', DMS_CMD = '▶DMS';   // команды в конце выражения: показать ответ как r∠θ или как a+bi
+let cxHint = null;                            // какой вид ответа запрошен в последнем расчёте ('polar' | 'rect' | 'dms')
 const cxTakeHint = () => { const h = cxHint; cxHint = null; return h; };   // забрать запрос и сбросить его
 const varOf = (t) => (t === 'x' ? 'X' : t !== undefined && Object.prototype.hasOwnProperty.call(VIX, t) ? t : undefined);
 const isDigit = (t) => t.length === 1 && t >= '0' && t <= '9';
@@ -1574,8 +1588,9 @@ function parse(toks) {
   const pt = () => (i < lx.length ? lx[i].t : undefined);
   const pos = () => (i < lx.length ? lx[i].pos : toks.length);
   const syn = () => fail('Syntax ERROR', pos());
+  const mk = (n) => { n.e = pos() - 1; return n; };      // e — где в строке кончается эта часть: сюда встанет курсор при ошибке
   const eat = (t) => { if (i < lx.length && lx[i].t === t) { i++; return true; } return false; };
-  const atEnd = () => i >= lx.length || lx[i].t === '→' || lx[i].t === CX_POLAR || lx[i].t === CX_RECT;
+  const atEnd = () => i >= lx.length || lx[i].t === '→' || lx[i].t === CX_POLAR || lx[i].t === CX_RECT || lx[i].t === DMS_CMD;
   const close = (t) => { if (!eat(t) && !atEnd()) syn(); };
 
   const startsL5 = () => {
@@ -1594,47 +1609,47 @@ function parse(toks) {
 
   function pRel() {
     let a = pAdd();
-    while (RELS.has(pt())) { const op = lx[i++].t; a = { k: 'bin', op, a, b: pAdd() }; }
+    while (RELS.has(pt())) { const op = lx[i++].t; a = mk({ k: 'bin', op, a, b: pAdd() }); }
     return a;
   }
   function pAdd() {
     let a = pMul();
     for (;;) {
       const t = pt();
-      if (t === '+' || t === '−') { i++; a = { k: 'bin', op: t, a, b: pMul() }; } else return a;
+      if (t === '+' || t === '−') { i++; a = mk({ k: 'bin', op: t, a, b: pMul() }); } else return a;
     }
   }
   function pMul() {
     let a = pNpr();
     for (;;) {
       const t = pt();
-      if (t === '×' || t === '÷' || t === 'Int÷' || t === 'Rmdr') { i++; a = { k: 'bin', op: t, a, b: pNpr() }; } else return a;
+      if (t === '×' || t === '÷' || t === 'Int÷' || t === 'Rmdr') { i++; a = mk({ k: 'bin', op: t, a, b: pNpr() }); } else return a;
     }
   }
   function pNpr() {
     let a = pImp7();
     for (;;) {
       const t = pt();
-      if (t === G.PERM || t === G.COMB) { i++; a = { k: 'bin', op: t === G.PERM ? 'nPr' : 'nCr', a, b: pImp7() }; }
-      else if (t === '∠') { i++; a = { k: 'bin', op: '∠', a, b: pImp7() }; }      // полярная запись r∠θ
+      if (t === G.PERM || t === G.COMB) { i++; a = mk({ k: 'bin', op: t === G.PERM ? 'nPr' : 'nCr', a, b: pImp7() }); }
+      else if (t === '∠') { i++; a = mk({ k: 'bin', op: '∠', a, b: pImp7() }); }      // полярная запись r∠θ
       else return a;
     }
   }
   function pImp7() {                 // 2√3, 2(3), (1)(2), 2 sin 30
     let a = pPre();
-    while (startsOperand()) a = { k: 'bin', op: '×', a, b: pPre() };
+    while (startsOperand()) a = mk({ k: 'bin', op: '×', a, b: pPre() });
     return a;
   }
   function pPre() {                  // sin, √, (−) …
     const t = pt();
-    if (t === '−') { i++; return { k: 'pre', f: 'neg', a: pPre() }; }
+    if (t === '−') { i++; return mk({ k: 'pre', f: 'neg', a: pPre() }); }
     if (t === '+') { i++; return pPre(); }
-    if (t !== undefined && PRE.has(t)) { i++; return { k: 'pre', f: PRE.get(t), a: pPre() }; }
+    if (t !== undefined && PRE.has(t)) { i++; return mk({ k: 'pre', f: PRE.get(t), a: pPre() }); }
     return pImp5();
   }
   function pImp5() {                 // 2π, 3A, XY
     let a = pFrac();
-    while (startsL5()) a = { k: 'bin', op: '×', a, b: pFrac() };
+    while (startsL5()) a = mk({ k: 'bin', op: '×', a, b: pFrac() });
     return a;
   }
   function pFrac() {                 // a⌟b, a⌟b⌟c
@@ -1642,38 +1657,43 @@ function parse(toks) {
     if (pt() !== G.FRC) return a;
     i++;
     const b = pPow();
-    if (pt() !== G.FRC) return { k: 'bin', op: '÷', a, b };
+    if (pt() !== G.FRC) return mk({ k: 'bin', op: '÷', a, b });
     i++;
-    return { k: 'mixed', a, b, c: pPow() };
+    return mk({ k: 'mixed', a, b, c: pPow() });
   }
   function pPow() {
     let a = pPost();
     for (;;) {
       const t = pt();
-      if (t === '^') { i++; a = { k: 'bin', op: '^', a, b: pPowOp() }; }
-      else if (t === G.XRT) { i++; a = { k: 'bin', op: 'xrt', a, b: pPowOp() }; }
+      if (t === '^') { i++; a = mk({ k: 'bin', op: '^', a, b: pPowOp() }); }
+      else if (t === G.XRT) { i++; a = mk({ k: 'bin', op: 'xrt', a, b: pPowOp() }); }
       else return a;
     }
   }
   function pPowOp() {
     const t = pt();
-    if (t === '−' || t === G.NEG) { i++; return { k: 'pre', f: 'neg', a: pPowOp() }; }
+    if (t === '−' || t === G.NEG) { i++; return mk({ k: 'pre', f: 'neg', a: pPowOp() }); }
     if (t === '+') { i++; return pPowOp(); }
-    if (t !== undefined && PRE.has(t)) { i++; return { k: 'pre', f: PRE.get(t), a: pPowOp() }; }
+    if (t !== undefined && PRE.has(t)) { i++; return mk({ k: 'pre', f: PRE.get(t), a: pPowOp() }); }
     return pPost();
   }
   function pPost() {
     let a = pPrim();
     for (;;) {
       const t = pt();
-      if (t !== undefined && POST.has(t)) { i++; a = { k: 'post', f: POST.get(t), a }; }
+      if (t === G.DMS) {              // 2°20°30°: градусы, минуты, секунды
+        i++;
+        const q = [a];
+        while (q.length < 3 && i < lx.length && lx[i].n) { q.push({ k: 'num', v: lx[i].n }); i++; if (!eat(G.DMS)) syn(); }
+        a = mk({ k: 'dms', q });
+      } else if (t !== undefined && POST.has(t)) { i++; a = mk({ k: 'post', f: POST.get(t), a }); }
       else if (t === '[' && (a.k === 'listref' || a.k === 'matref')) {
         i++;
         const p = pRel();
         let q = null;
         if (eat(',')) q = pRel();
         close(']');
-        a = { k: 'idx', a, i: p, j: q };
+        a = mk({ k: 'idx', a, i: p, j: q });
       } else return a;
     }
   }
@@ -1709,19 +1729,19 @@ function parse(toks) {
     }
     if (t === 'List ') {
       i++;
-      if (eat('Ans')) return { k: 'listref', n: 'Ans' };
+      if (eat('Ans')) return mk({ k: 'listref', n: 'Ans' });
       const q = lx[i];
       if (!q || !q.n || !Number.isInteger(q.n.v) || q.n.v < 1 || q.n.v > 26) syn();
       i++;
-      return { k: 'listref', n: q.n.v };
+      return mk({ k: 'listref', n: q.n.v });
     }
     if (t === 'Mat ') {
       i++;
-      if (eat('Ans')) return { k: 'matref', n: 'Ans' };
-      const q = pt();
+      if (eat('Ans')) return mk({ k: 'matref', n: 'Ans' });
+      const q = varOf(pt());          // Mat x — то же, что Mat X
       if (q === undefined || q.length !== 1 || q < 'A' || q > 'Z') syn();
       i++;
-      return { k: 'matref', n: q };
+      return mk({ k: 'matref', n: q });
     }
     if (t === G.YV) {
       i++;
@@ -1729,24 +1749,36 @@ function parse(toks) {
       if (!q || !q.n || !Number.isInteger(q.n.v) || q.n.v < 1 || q.n.v > 20) syn();
       i++;
       let arg = null;
-      if (eat('(')) { arg = pRel(); close(')'); }
-      return { k: 'yfn', n: q.n.v, arg };
+      let as = null;
+      if (eat('(')) {                  // Y1(3), Y1(2X) либо Y1(A=−1): значение для другой буквы
+        const v = varOf(pt());
+        if (v !== undefined && lx[i + 1] && lx[i + 1].t === '=') { i += 2; as = v; }
+        arg = pRel();
+        close(')');
+      }
+      return mk({ k: 'yfn', n: q.n.v, arg, as });
     }
-    if (t === 'Ran# ') { i++; if (i < lx.length && lx[i].n) i++; return { k: 'call', f: 'ran', args: [] }; }
+    if (t === 'Rnd') { i++; return mk({ k: 'rnd' }); }
+    if (t === 'Ran# ') { i++; if (i < lx.length && lx[i].n) i++; return mk({ k: 'call', f: 'ran', args: [] }); }
     if (FNA.has(t)) {
       i++;
       const args = [];
       if (pt() !== ')' && !atEnd()) { do { args.push(pRel()); } while (eat(',')); }
       close(')');
-      return { k: 'call', f: FNA.get(t), args };
+      return mk({ k: 'call', f: FNA.get(t), args });
     }
     return syn();
   }
 
   if (!lx.length) syn();
   let e = pRel();
-  if (pt() === CX_POLAR || pt() === CX_RECT) { e = { k: 'cxform', f: pt() === CX_POLAR ? 'polar' : 'rect', a: e }; i++; }
+  if (pt() === CX_POLAR || pt() === CX_RECT || pt() === DMS_CMD) { e = { k: 'cxform', f: pt() === CX_POLAR ? 'polar' : pt() === DMS_CMD ? 'dms' : 'rect', a: e }; i++; }
   if (eat('→')) {
+    if (eat('Dim ')) {                 // 5→Dim List 3, {2,3}→Dim Mat C
+      const tg = pPrim();
+      if (i < lx.length || !['listref', 'matref'].includes(tg.k) || tg.n === 'Ans') syn();
+      return { k: 'stodim', a: e, tg };
+    }
     const tg = pPost();
     if (i < lx.length || !['var', 'listref', 'matref', 'idx'].includes(tg.k)) syn();
     return { k: 'sto', a: e, tg };
@@ -1830,7 +1862,10 @@ function s1(f, x) {
     case 'frac':
       if (x.ex && exIsRat(x.ex)) return sSub(x, RI(Math.trunc(x.v)));
       break;
-    case 'sin': case 'cos': case 'tan': { const e = trigExact(f, x); if (e) return e; break; }
+    case 'sin': case 'cos': case 'tan': {
+      if (Math.abs(x.v) >= (S.angle === 'Deg' ? 9e9 : S.angle === 'Rad' ? 5e7 * Math.PI : 1e10)) fail('Ma ERROR');   // предел аргумента
+      const e = trigExact(f, x); if (e) return e; break;
+    }
     case 'asin': case 'acos': case 'atan': { const e = atrigExact(f, x); if (e) return e; break; }
     case 'deg': case 'rad': case 'gra': return angMark(f, x);
     case 'log': case 'ln':
@@ -1845,7 +1880,7 @@ function s1(f, x) {
 function s2(op, a, b) {
   if (isCx(a) || isCx(b) || op === '∠') return cx2(op, a, b);
   // в комплексном режиме степень отрицательного числа с нецелым показателем — главное комплексное значение
-  if (S.cplx !== 'Real' && ((op === '^' && a.v < 0 && !Number.isInteger(b.v)) || (op === 'xrt' && b.v < 0 && !(Number.isInteger(a.v) && a.v % 2)))) return cx2(op, a, b);
+  if (S.cplx !== 'Real' && ((op === '^' && a.v < 0 && !Number.isInteger(b.v)) || (op === 'xrt' && b.v < 0))) return cx2(op, a, b);
   switch (op) {
     case '+': return sAdd(a, b);
     case '−': return sSub(a, b);
@@ -1956,7 +1991,7 @@ function matInv(A) {
 function matPow(A, k) {
   const [r, c] = mDim(A);
   if (r !== c) fail('Dimension ERROR');
-  if (!Number.isInteger(k) || Math.abs(k) > 1000) fail('Ma ERROR');
+  if (!Number.isInteger(k) || Math.abs(k) > 32766) fail('Ma ERROR');
   if (k < 0) { A = matInv(A); k = -k; }
   let res = matIdent(r);
   while (k > 0) { if (k & 1) res = matMul(res, A); k >>= 1; if (k) A = matMul(A, A); }
@@ -1985,9 +2020,16 @@ const eqAst = (a) => (a.k === 'bin' && a.op === '=' ? { k: 'bin', op: '−', a: 
 const ran10 = () => Math.floor(rnd() * 1e10) / 1e10;
 function ranNorm() { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
 
+// Вычислить дерево. У ошибки без места (Ma ERROR и другие) запоминаем, после какой части выражения она случилась
+function evalAst(n) {
+  try { return evalNode(n); } catch (e) {
+    if (e instanceof CalcError && e.pos === undefined && n.e !== undefined) { e.pos = n.e; e.after = true; }
+    throw e;
+  }
+}
 let yfnHook = () => null;             // задаётся в 65-func.js: (n) → функция от X или null
 
-function evalAst(n) {
+function evalNode(n) {
   switch (n.k) {
     case 'num': return n.v;
     case 'var': return getVar(n.n);
@@ -2010,6 +2052,26 @@ function evalAst(n) {
       const a = needNum(evalAst(n.a)), b = needNum(evalAst(n.b)), c = needNum(evalAst(n.c));
       return a.v < 0 ? sSub(a, sDiv(b, c)) : sAdd(a, sDiv(b, c));
     }
+    case 'dms': {
+      const v = n.q.map((q) => needNum(evalAst(q)));
+      return v.reduce((s, x, k) => (k ? sAdd(s, sDiv(x, RI(60 ** k))) : s), v[0]);
+    }
+    case 'rnd': {                    // Ans, округлённый до показанных знаков
+      const x = needNum(mem.ans || RI(0));
+      if (S.disp === 'Fix' && Math.abs(x.v) < 1e10) return R(Number(x.v.toFixed(S.dispN)), null, true);
+      return R(Number(x.v.toPrecision(S.disp === 'Sci' && S.dispN ? S.dispN : 10)), null, true);
+    }
+    case 'stodim': {
+      const v = evalAst(n.a), ok = (x) => { const k = needNum(x).v; if (!Number.isInteger(k) || k < 1 || k > 999) fail('Dimension ERROR'); return k; };
+      if (n.tg.k === 'listref') mem.lists[n.tg.n - 1] = Array.from({ length: ok(v) }, () => RI(0));
+      else {
+        if (!isL(v) || v.a.length !== 2) fail('Dimension ERROR');
+        const [r, c] = v.a.map(ok);
+        if (r > 20 || c > 20) fail('Dimension ERROR');
+        mem.mats[n.tg.n] = Array.from({ length: r }, () => Array.from({ length: c }, () => RI(0)));
+      }
+      return DONE;
+    }
     case 'list': return new LList(n.items.map((q) => needScalar(evalAst(q))));
     case 'mat': return new Mat(n.rows.map((r) => r.map((q) => needScalar(evalAst(q)))));
     case 'listref': return getList(n.n);
@@ -2028,6 +2090,11 @@ function evalAst(n) {
       const f = yfnHook(n.n);
       if (!f) fail('Undefined');
       const sv = fv[VIX.X], x = n.arg ? needNum(evalAst(n.arg)).v : sv;
+      if (n.as && n.as !== 'X') {
+        const ix = VIX[n.as], keep = fv[ix];
+        fv[ix] = x;
+        try { return RF(f(sv), false, false); } finally { fv[ix] = keep; fv[VIX.X] = sv; }
+      }
       try { return RF(f(x), false, false); } finally { fv[VIX.X] = sv; }
     }
     case 'sto': {
@@ -2061,6 +2128,9 @@ function evalAst(n) {
   }
 }
 
+// Номер вместо списка: ΔList 1 = ΔList List 1, List→Mat(1,2) = List→Mat(List 1,List 2)
+const listNo = (x) => (isNum(x) && Number.isInteger(x.v) && x.v >= 1 && x.v <= 26 ? getList(x.v) : x);
+
 function evPre(f, x) {
   switch (f) {
     case 'sum': case 'prod': {
@@ -2073,7 +2143,7 @@ function evPre(f, x) {
       return RI(needList(x).length);
     case 'cuml': { let s = RI(0); return new LList(needList(x).map((q) => (s = sAdd(s, q)))); }
     case 'percent': { const a = needList(x), s = a.reduce((p, q) => sAdd(p, q), RI(0)); return new LList(a.map((q) => sDiv(sMul(q, RI(100)), s))); }
-    case 'dlist': { const a = needList(x); if (a.length < 2) fail('Dimension ERROR'); return new LList(a.slice(1).map((q, i) => sSub(q, a[i]))); }
+    case 'dlist': { const a = needList(listNo(x)); if (a.length < 2) fail('Dimension ERROR'); return new LList(a.slice(1).map((q, i) => sSub(q, a[i]))); }
     case 'det': { if (!isM(x)) fail('Argument ERROR'); const [r, c] = mDim(x); if (r !== c) fail('Dimension ERROR'); return matElim(x, false).det; }
     case 'trn': if (!isM(x)) fail('Argument ERROR'); return new Mat(x.m[0].map((_, j) => x.m.map((r) => r[j])));
     case 'ident': { const k = needNum(x).v; if (!Number.isInteger(k) || k < 1 || k > 20) fail('Argument ERROR'); return matIdent(k); }
@@ -2081,8 +2151,7 @@ function evPre(f, x) {
     default:
   }
   if (isM(x)) {
-    if (f === 'neg') return new Mat(x.m.map((r) => r.map((q) => s1('neg', q))));
-    if (f === 'abs') return new Mat(x.m.map((r) => r.map((q) => s1('abs', q))));
+    if (['neg', 'abs', 'int', 'frac', 'intg'].includes(f)) return new Mat(x.m.map((r) => r.map((q) => s1(f, q))));
     fail('Argument ERROR');
   }
   return isL(x) ? new LList(x.a.map((q) => s1(f, q))) : s1(f, needScalar(x));
@@ -2166,7 +2235,7 @@ function evCall(n) {
       const one = () => { let c = 0; for (let i = 0; i < m; i++) if (rnd() < p) c++; return RI(c); };
       return k ? new LList(Array.from({ length: k }, one)) : one();
     }
-    case 'ranlist': { argc(1); const k = int(0); if (k < 1 || k > 999) fail('Argument ERROR'); return new LList(Array.from({ length: k }, () => R(ran10(), null, true))); }
+    case 'ranlist': { argc(1, 2); const k = int(0); if (k < 1 || k > 999) fail('Argument ERROR'); return new LList(Array.from({ length: k }, () => R(ran10(), null, true))); }
     case 'seq': {
       argc(5);
       if (A[1].k !== 'var') fail('Syntax ERROR');
@@ -2223,7 +2292,7 @@ function evCall(n) {
     }
     case 'l2m': {
       argc(1, 26);
-      const ls = A.map((_, i) => needList(val(i)));
+      const ls = A.map((_, i) => needList(listNo(val(i))));
       if (ls.some((l) => l.length !== ls[0].length)) fail('Dimension ERROR');
       return new Mat(ls[0].map((_, r) => ls.map((l) => l[r])));
     }
@@ -2235,8 +2304,14 @@ function evCall(n) {
     }
     case 'Pz': argc(1); return RF(r15(normCdf(fl(0))), false, true);
     case 'Qz': argc(1); return RF(r15(Math.abs(normCdf(fl(0)) - 0.5)), false, true);
+    case 'tz': {                     // t(x) = (x − x̄)/σx по последнему расчёту 1-VAR
+      argc(1);
+      const q = typeof statLast !== 'undefined' && statLast.one;
+      if (!q || !(q.sdP > 0)) fail('Ma ERROR');
+      return RF(r15((fl(0) - q.mean) / q.sdP), false, true);
+    }
     case 'Rz': argc(1); return RF(r15(1 - normCdf(fl(0))), false, true);
-    case 'normpd': { argc(1, 3); const sd = A.length > 1 ? fl(1) : 1, mu = A.length > 2 ? fl(2) : 0; if (sd <= 0) fail('Ma ERROR'); return RF(r15(normPdf((fl(0) - mu) / sd) / sd), false, true); }
+    case 'normpd': { argc(1, 3); const sd = A.length > 1 ? fl(1) : 1, mu = A.length > 2 ? fl(2) : 0; if (sd <= 0) fail('Ma ERROR'); const one = (x) => RF(r15(normPdf((needNum(x).v - mu) / sd) / sd), false, true), x = val(0); return isL(x) ? new LList(x.a.map(one)) : one(x); }
     case 'normcd': {
       argc(2, 4);
       const sd = A.length > 2 ? fl(2) : 1, mu = A.length > 3 ? fl(3) : 0;
@@ -2254,7 +2329,7 @@ function evCall(n) {
     case 'poicd': argc(2, 3); return A.length === 2 ? RF(poisCd(0, int(0), fl(1)), false, true) : RF(poisCd(int(0), int(1), fl(2)), false, true);
     case 'ddx': argc(2); return RF(r15(nDeriv(fnOf(A[0]), fl(1))), true, false);
     case 'd2dx': argc(2); return RF(nDeriv2(fnOf(A[0]), fl(1)), true, false);
-    case 'int': { argc(3, 4); const a = fl(1), b = fl(2); return RF(Number(nInt(fnOf(A[0]), a, b).toPrecision(12)), true, false); }
+    case 'int': { argc(3, 4); const a = fl(1), b = fl(2); const v = Number(nInt(fnOf(A[0]), a, b).toPrecision(12)), q = ratApprox(v, 6e-12, 8); return q ? R(exVal(q), q, false) : RF(v, true, false); }
     case 'sigma': {
       argc(4, 5);
       if (A[1].k !== 'var') fail('Syntax ERROR');
@@ -2278,6 +2353,7 @@ function evCall(n) {
       argc(3, 4);
       const g = fnOf(A[0]), a = fl(1), b = fl(2), kind = f === 'fmax' ? 1 : -1;
       if (!(a < b)) fail('Ma ERROR');
+      if (A.length > 3) { const n = int(3); if (n < 1 || n > 9) fail('Ma ERROR'); }
       // кандидаты: внутренние экстремумы и концы отрезка
       const cand = [...scanExtrema(g, a, b, kind, 400), a, b].filter((x) => Number.isFinite(g(x)));
       if (!cand.length) fail('Ma ERROR');
@@ -2288,7 +2364,7 @@ function evCall(n) {
       argc(2, 4);
       const g = fnOf(eqAst(A[0]));
       const x = A.length >= 4 ? nSolve(g, fl(1), fl(2), fl(3)) : nSolve(g, fl(1));
-      if (!Number.isFinite(x)) fail('Not Found');
+      if (!Number.isFinite(x)) fail(CANT_SOLVE);
       return RF(x, true, false);
     }
     case 'solven': {
@@ -2298,7 +2374,7 @@ function evCall(n) {
       const g = fnOf(eqAst(A[0]), name);
       const lo = A.length > k ? fl(k) : -100, hi = A.length > k + 1 ? fl(k + 1) : 100;
       const rs = scanRoots(g, lo, hi, 8000).slice(0, 10);
-      if (!rs.length) fail('Not Found');
+      if (!rs.length) fail('No Solution');
       return new LList(rs.map((x) => RF(x, true, false)));
     }
     default: return fail('Syntax ERROR');
@@ -2335,14 +2411,20 @@ function compileAst(n) {
         }
       }
     }
+    case 'dms': { const q = n.q.map(compileAst); return () => q.reduce((s, g, k) => s + g() / 60 ** k, 0); }
     case 'yfn': {
-      const k = n.n, arg = n.arg ? compileAst(n.arg) : null, ix = VIX.X;
+      const k = n.n, arg = n.arg ? compileAst(n.arg) : null, ix = VIX.X, as = n.as && n.as !== 'X' ? VIX[n.as] : -1;
       let depth = 0;
       return () => {
         const f = yfnHook(k);
         if (!f || depth > 8) return NaN;
         const sv = fv[ix];
         depth++;
+        if (as >= 0) {
+          const keep = fv[as];
+          fv[as] = arg();
+          try { return f(sv); } finally { depth--; fv[as] = keep; fv[ix] = sv; }
+        }
         try { return f(arg ? arg() : sv); } finally { depth--; fv[ix] = sv; }
       };
     }
@@ -2411,6 +2493,7 @@ const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", Roboto, "No
 const COLORS = { Black: '#000000', Blue: '#0000ff', Red: '#ff0000', Magenta: '#ff00ff', Green: '#00a400', Cyan: '#00b4e6', Yellow: '#e6c200' };
 const COLOR_NAMES = Object.keys(COLORS);
 const HILITE = '#000000';             // фон выделенной строки
+const TITLE = '#0000d8';              // заголовки экранов — синие
 
 const lcd = {
   cv: null, g: null, kx: 1, ky: 1, log: [],
@@ -2484,6 +2567,7 @@ const lcd = {
       case G.GRA: txt('g', 14, cx, cy - 3 * u); return true;
       case G.PERM: txt('P', 21, cx, cy + 7.5 * u, 900); return true;
       case G.COMB: txt('C', 21, cx, cy + 7.5 * u, 900); return true;
+      case G.DMS: txt('°', 24, cx, cy + 8 * u); return true;
       case G.BOX: g.strokeStyle = color; g.lineWidth = 1.2 * u; g.strokeRect(cx - 5 * u, cy - 7 * u, 10 * u, 14 * u); return true;
       case '▶': tri([[-5, -7], [6, 0], [-5, 7]]); return true;
       case '◀': tri([[5, -7], [-6, 0], [5, 7]]); return true;
@@ -2571,7 +2655,7 @@ const lcd = {
   },
 
   // Строка состояния: батарея, значок SHIFT/ALPHA, метки режима
-  status(tags, mod) {
+  status(tags, mod, right) {
     const g = this.g;
     this.rect(0, 0, LW, 22, '#fff');
     // батарея
@@ -2593,6 +2677,15 @@ const lcd = {
       this.rrect(x + .5, 4.5, w, 13, 2.5, '#fff', '#000', 1);
       this.mini(x + 0.5 + w / 2, 5.8, t, { px: 10.5, align: 'c' });
       x += w + 3;
+    }
+    // метки у правого края — белым по чёрному (Financial: 365, →End)
+    x = LW - 3;
+    for (const t of [...(right || [])].reverse()) {
+      const w = this.miniW(t, { px: 10.5 }) + 7;
+      x -= w;
+      this.rrect(x, 4, w, 14, 2.5, '#000');
+      this.mini(x + w / 2, 5.8, t, { px: 10.5, align: 'c', color: '#fff' });
+      x -= 2;
     }
     this.line(0, 22.5, LW, 22.5, '#000', 1);
     g.textAlign = 'center';
@@ -2645,6 +2738,7 @@ const MCH = [24, 16];                 // высота знакоместа: об
 const MCW = [18, 12];
 const TPL_SLOTS = { frac: 2, mixed: 3, sqrt: 1, cbrt: 1, root: 2, pow: 1, pow10: 1, epow: 1, abs: 1, logab: 2, int: 3, ddx: 2, d2dx: 2, sum: 4 };
 
+const PAR_COLORS = ['#0000ff', '#ff0000', '#00a000', '#d000d0', '#000'];      // цвет скобок при вводе — по вложенности
 function layRow(row, sz, math, slot) {
   const ch = MCH[sz], cw = MCW[sz], half = ch / 2;
   const ops = [], cur = [], bx = [], open = [];
@@ -2681,6 +2775,7 @@ function layRow(row, sz, math, slot) {
     } else if (math && (it === '(' || it === ')')) {
       b = { x, w: cw, a: half, d: half, paren: it };
       bx.push(b);
+      b.lvl = it === '(' ? open.length : Math.max(0, open.length - 1);
       if (it === '(') open.push(bx.length - 1); else pair(open.length ? open.pop() : -1, bx.length - 1);
       x += b.w;
       continue;
@@ -2698,8 +2793,8 @@ function layRow(row, sz, math, slot) {
   for (const b of bx) {
     a = Math.max(a, b.a); d = Math.max(d, b.d);
     if (!b.paren) continue;
-    if (b.a > half + 0.5 || b.d > half + 0.5) ops.push({ t: 'par', x: b.x, y: -b.a, h: b.a + b.d, w: cw, side: b.paren === '(' ? 1 : -1 });
-    else ops.push({ t: 'g', x: b.x + cw / 2, y: 0, ch: b.paren, h: ch });
+    if (b.a > half + 0.5 || b.d > half + 0.5) ops.push({ t: 'par', x: b.x, y: -b.a, h: b.a + b.d, w: cw, side: b.paren === '(' ? 1 : -1, lvl: b.lvl });
+    else ops.push({ t: 'g', x: b.x + cw / 2, y: 0, ch: b.paren, h: ch, lvl: b.lvl });
   }
   return { w: x, a, d, ops, cur };
 }
@@ -2810,16 +2905,33 @@ function layTpl(it, sz, pa) {
       const x = parens(F, colw + 1);
       return { w: x, a: Math.max(F.a, 17 + Hi.d + Hi.a), d: Math.max(F.d, 17 + Math.max(V.a, Lo.a) + Math.max(V.d, Lo.d)), ops, cur };
     }
+    case 'mat': {                     // матрица-ответ: it.c столбцов, ячейки построчно
+      const cell = s.map((r) => layRow(r, sz, true, false)), C = it.c, R0 = s.length / C, gap = 14;
+      const W = Array.from({ length: C }, (_, c) => Math.max(...cell.filter((_, k) => k % C === c).map((b) => b.w)));
+      const A = [], Dn = [];
+      for (let r = 0; r < R0; r++) { const q = cell.slice(r * C, r * C + C); A.push(Math.max(...q.map((b) => b.a))); Dn.push(Math.max(...q.map((b) => b.d))); }
+      const h = A.reduce((n, x, r) => n + x + Dn[r], 0) + 4, w = W.reduce((n, x) => n + x + gap, 0) - gap + 14;
+      let y = -h / 2 + 2;
+      for (let r = 0; r < R0; r++) {
+        let x = 7;
+        for (let c = 0; c < C; c++) { const b = cell[r * C + c]; put(b, x + (W[c] - b.w) / 2, y + A[r]); x += W[c] + gap; }
+        y += A[r] + Dn[r];
+      }
+      for (const [x, k] of [[1.5, 5], [w - 1.5, -5]]) {
+        ops.push({ t: 'l', x, y: -h / 2 + 1, dx: 0, dy: h - 2, lw: 1.6 }, { t: 'l', x, y: -h / 2 + 1, dx: k, dy: 0, lw: 1.6 }, { t: 'l', x, y: h / 2 - 1, dx: k, dy: 0, lw: 1.6 });
+      }
+      return { w, a: h / 2, d: h / 2, ops, cur };
+    }
     default:
       return { w: 0, a: half, d: half, ops, cur };
   }
 }
 
 // Нарисовать раскладку: (ox, oy) — левый край и средняя линия
-function drawLay(lay, ox, oy, color) {
+function drawLay(lay, ox, oy, ink, pars) {
   const g = lcd.g;
-  color = color || '#000';
   for (const o of lay.ops) {
+    const color = pars && o.lvl !== undefined ? PAR_COLORS[o.lvl % 5] : ink || '#000';
     const x = ox + o.x, y = oy + o.y;
     switch (o.t) {
       case 'g': lcd.glyph(o.ch, x, y, o.h, color); break;
@@ -2869,33 +2981,91 @@ const layStatic = (row, sz) => layRow(row, sz || 0, true, false);
 
 const cloneRow = (row) => row.map((it) => (typeof it === 'string' ? it : { t: it.t, s: it.s.map(cloneRow) }));
 
-// Строка с шаблонами → знаки для разбора
-function rowTokens(row) {
+// Строка с шаблонами → знаки для разбора. map (если дан) — для каждого знака место в строке: [строка, номер, «уже после»]
+function rowTokens(row, map) {
   const out = [];
-  for (const it of row) {
-    if (typeof it === 'string') { out.push(it); continue; }
-    const s = it.s.map(rowTokens);
-    const P = (a) => ['(', ...a, ')'];
+  row.forEach((it, idx) => {
+    if (typeof it === 'string') { out.push(it); if (map) map.push([row, idx]); return; }
+    const s = it.s.map((r) => { const m = map ? [] : null, t = rowTokens(r, m); return { t, m, r }; });
+    const put = (...a) => {
+      for (const x of a) {
+        if (typeof x === 'string') { out.push(x); if (map) map.push([row, idx]); }
+        else if (x.end) { out.push(')'); if (map) map.push([x.end, x.end.length, true]); }
+        else { for (const t of x.t) out.push(t); if (map) map.push(...x.m); }
+      }
+    };
+    const P = (a) => ['(', a, { end: a.r }];
     switch (it.t) {
-      case 'frac': out.push('(', ...P(s[0]), '÷', ...P(s[1]), ')'); break;
-      case 'mixed': out.push('(', ...P(s[0]), '+', ...P(s[1]), '÷', ...P(s[2]), ')'); break;
-      case 'sqrt': out.push('(', '√', ...P(s[0]), ')'); break;
-      case 'cbrt': out.push('(', G.CBRT, ...P(s[0]), ')'); break;
-      case 'root': out.push('(', ...P(s[0]), G.XRT, ...P(s[1]), ')'); break;
-      case 'pow': out.push('^', ...P(s[0])); break;
-      case 'pow10': out.push('(', '1', '0', '^', ...P(s[0]), ')'); break;
-      case 'epow': out.push('(', 'e^', ...P(s[0]), ')'); break;
-      case 'abs': out.push('(', 'Abs ', ...P(s[0]), ')'); break;
-      case 'logab': out.push('logab(', ...s[0], ',', ...s[1], ')'); break;
-      case 'int': out.push('∫(', ...s[0], ',', ...s[1], ',', ...s[2], ')'); break;
-      case 'ddx': out.push('d/dx(', ...s[0], ',', ...s[1], ')'); break;
-      case 'd2dx': out.push('d²/dx²(', ...s[0], ',', ...s[1], ')'); break;
-      case 'sum': out.push('Σ(', ...s[0], ',', ...s[1], ',', ...s[2], ',', ...s[3], ')'); break;
+      case 'frac': put('(', ...P(s[0]), '÷', ...P(s[1]), ')'); break;
+      case 'mixed': put('(', ...P(s[0]), '+', ...P(s[1]), '÷', ...P(s[2]), ')'); break;
+      case 'sqrt': put('(', '√', ...P(s[0]), ')'); break;
+      case 'cbrt': put('(', G.CBRT, ...P(s[0]), ')'); break;
+      case 'root': put('(', ...P(s[0]), G.XRT, ...P(s[1]), ')'); break;
+      case 'pow': put('^', ...P(s[0])); break;
+      case 'pow10': put('(', '1', '0', '^', ...P(s[0]), ')'); break;
+      case 'epow': put('(', 'e^', ...P(s[0]), ')'); break;
+      case 'abs': put('(', 'Abs ', ...P(s[0]), ')'); break;
+      case 'logab': put('logab(', s[0], ',', s[1], ')'); break;
+      case 'int': put('∫(', s[0], ',', s[1], ',', s[2], ')'); break;
+      case 'ddx': put('d/dx(', s[0], ',', s[1], ')'); break;
+      case 'd2dx': put('d²/dx²(', s[0], ',', s[1], ')'); break;
+      case 'sum': put('Σ(', s[0], ',', s[1], ',', s[2], ',', s[3], ')'); break;
       default:
     }
-  }
+  });
   return out;
 }
+// Поставить курсор туда, где случилась ошибка (e.pos — номер знака, e.after — курсор после него)
+function edToError(ed, e) {
+  if (e.pos === undefined) return;
+  const map = [];
+  rowTokens(ed.root, map);
+  const q = map[Math.min(e.pos, map.length - 1)];
+  if (!q) return;
+  ed.row = q[0];
+  ed.i = e.pos >= map.length || (e.after && !q[2]) ? q[1] + 1 : q[1];
+  ed.i = Math.min(ed.i, ed.row.length);
+}
+
+// Разобрать набранное; при ошибке курсор встаёт на её место
+function edParse(ed, conv) {
+  try { return parse(conv ? conv(ed.tokens()) : ed.tokens()); } catch (e) { if (e instanceof CalcError) edToError(ed, e); throw e; }
+}
+
+// Где начинается операнд слева от места i: число, буква, скобка, степень — всё до знака действия или функции
+const ED_POST = new Set([G.SQ, G.INV, '!', '°', G.RAD, G.GRA, G.DMS, '%']);
+function edLeftOperand(row, i) {
+  let j = i;
+  const open = (t) => t[t.length - 1] === '(';
+  while (j > 0) {
+    const t = row[j - 1];
+    if (typeof t === 'object' || ED_POST.has(t) || /^[0-9.A-Zrθxi]$/.test(t) || t === 'π' || t === 'Ans' || t === G.EE || t === 'List ' || t === 'Mat ' || t === G.YV) { j--; continue; }
+    if (t === G.NEG && j > 1 && row[j - 2] === G.EE) { j--; continue; }
+    if (t === ')' || t === '}' || t === ']') {
+      const isOpen = t === ')' ? open : (q) => q === (t === '}' ? '{' : '[');
+      let k = j - 2, n = 1;
+      for (; k >= 0; k--) { const q = row[k]; if (typeof q !== 'string') continue; if (q === t) n++; else if (isOpen(q) && --n === 0) break; }
+      if (k < 0) break;
+      j = k;
+      continue;
+    }
+    break;
+  }
+  return j;
+}
+// Где кончается то, что после INS станет аргументом функции: скобка или функция целиком, иначе — всё до первой скобки или функции
+function edRightOperand(row, i) {
+  const open = (t) => typeof t === 'string' && t[t.length - 1] === '(';
+  if (i >= row.length) return i;
+  let k = i;
+  if (typeof row[k] === 'object') return k + 1;
+  while (typeof row[k] === 'string' && PRE.has(row[k]) && k + 1 < row.length) k++;
+  if (open(row[k])) { let n = 0; for (; k < row.length; k++) { if (open(row[k])) n++; else if (row[k] === ')' && --n === 0) return k + 1; } return row.length; }
+  if (k > i) return edLeftEnd(row, k);
+  while (k < row.length && typeof row[k] === 'string' && !open(row[k]) && !PRE.has(row[k]) && row[k] !== ')') k++;
+  return k;
+}
+const edLeftEnd = (row, k) => { while (k < row.length && typeof row[k] === 'string' && (/^[0-9.A-Zrθxi]$/.test(row[k]) || row[k] === 'π')) k++; return k; };
 
 // Куда ведут ▲ и ▼ внутри шаблона: (слот, направление −1 вверх / +1 вниз) → слот или −1
 const VMAP = {
@@ -2915,10 +3085,12 @@ class MathEd {
     this.root = [];
     this.row = this.root;
     this.i = 0;
+    this.wrap = false;                // INS в Math: следующая функция возьмёт аргументом то, что справа
+    this.over = false;                // INS в Line: замена вместо вставки
     this.lay = null;                  // последняя раскладка (для ▲▼ по ближайшему месту)
   }
   get empty() { return !this.root.length; }
-  clear() { if (this.root.length) this.snap(); this.root = []; this.row = this.root; this.i = 0; }
+  clear() { if (this.root.length) this.snap(); this.wrap = false; this.over = false; this.root = []; this.row = this.root; this.i = 0; }
 
   // Путь к курсору от корня: шаги [номер в строке, место шаблона] и позиция в последней строке
   path() {
@@ -2940,7 +3112,7 @@ class MathEd {
     }
     this.row = row; this.i = Math.min(path.i, row.length);
   }
-  // UNDO: запоминаем выражение перед удалением и возвращаем по ALPHA DEL (повторный UNDO — вернуть как было)
+  // UNDO: запоминаем выражение и курсор перед каждой клавишей и возвращаем по ALPHA DEL (повторный UNDO — вернуть как было)
   snap() { this.undoBuf = { root: cloneRow(this.root), path: this.path() }; }
   undo() {
     if (!this.undoBuf) return false;
@@ -2950,7 +3122,7 @@ class MathEd {
     this.undoBuf = now;
     return true;
   }
-  set(row, atStart) { this.root = cloneRow(row || []); this.row = this.root; this.i = atStart ? 0 : this.root.length; }
+  set(row, atStart) { this.wrap = false; this.over = false; this.root = cloneRow(row || []); this.row = this.root; this.i = atStart ? 0 : this.root.length; }
   get() { return cloneRow(this.root); }
   tokens() { return rowTokens(this.root); }
 
@@ -2970,13 +3142,28 @@ class MathEd {
     return row === this.root ? null : find(this.root);
   }
 
-  ins(tok) { this.row.splice(this.i, 0, tok); this.i++; }
+  ins(tok) { this.row.splice(this.i, this.over && !this.math && this.i < this.row.length ? 1 : 0, tok); this.i++; }
   insAll(toks) { for (const t of toks) this.ins(t); }
   tpl(type, first) {
     const node = { t: type, s: Array.from({ length: TPL_SLOTS[type] }, () => []) };
     this.row.splice(this.i, 0, node);
+    if (this.wrap) {
+      const at = this.i + 1, n = edRightOperand(this.row, at) - at;
+      node.s[first || 0].push(...this.row.splice(at, n));
+    }
     this.row = node.s[first || 0];
     this.i = 0;
+    return node;
+  }
+  // Дробь забирает набранное перед ней: 6 ▭/▭ 4 → 6/4; пусто слева — пустой шаблон
+  tplTake(type) {
+    const row = this.row, a = this.wrap ? this.i : edLeftOperand(row, this.i);
+    if (a === this.i) return this.tpl(type);
+    const left = row.splice(a, this.i - a);
+    this.i = a;
+    const node = this.tpl(type);
+    node.s[0].push(...left);
+    this.row = node.s[1]; this.i = 0;
     return node;
   }
 
@@ -3109,6 +3296,14 @@ const UI = {
 // ---------- ввод в редактор ----------
 // Клавиша → знак или шаблон. Возвращает true, если что-то вставлено
 function typeKey(ed, k, xvar) {
+  const was = ed.undoBuf;
+  ed.snap();
+  const done = typeKey0(ed, k, xvar);
+  if (!done) ed.undoBuf = was;
+  if (!(k.shift && k.id === 'DEL')) ed.wrap = false;
+  return done;
+}
+function typeKey0(ed, k, xvar) {
   const m = ed.math;
   if (k.alpha) {
     const c = ALPHA_KEY[k.id];
@@ -3126,7 +3321,8 @@ function typeKey(ed, k, xvar) {
       case 'SIN': ed.ins('sin' + INVS); return true;
       case 'COS': ed.ins('cos' + INVS); return true;
       case 'TAN': ed.ins('tan' + INVS); return true;
-      case 'FRAC': if (m) { ed.tpl('mixed'); return true; } return false;
+      case 'DEL': if (m) ed.wrap = !ed.wrap; else ed.over = !ed.over; return true;      // INS
+      case 'FRAC': if (m) { ed.tplTake('mixed'); return true; } return false;
       case 'LPAR': if (m) ed.tpl('cbrt'); else ed.ins(G.CBRT); return true;
       case 'RPAR': ed.ins(G.INV); return true;
       case 'MUL': ed.ins('{'); return true;
@@ -3166,14 +3362,21 @@ function typeKey(ed, k, xvar) {
     case 'TAN': ed.ins('tan '); return true;
     case 'SQR': ed.ins(G.SQ); return true;
     case 'POW': if (m) ed.tpl('pow'); else ed.ins('^'); return true;
-    case 'FRAC': if (m) ed.tpl('frac'); else ed.ins(G.FRC); return true;
+    case 'FRAC': if (m) ed.tplTake('frac'); else ed.ins(G.FRC); return true;
     default: return false;
   }
 }
 // Курсор и удаление. Возвращает true, если клавиша обработана
 function edNav(ed, k) {
-  if (k.alpha && k.id === 'DEL') { ed.undo(); return true; }      // UNDO
-  if (k.shift || k.alpha) return false;
+  if (k.id === 'DEL' && k.alpha && !k.lock) { ed.undo(); return true; }      // UNDO; при A-LOCK — обычное удаление
+  if (k.shift || (k.alpha && k.id !== 'DEL')) return false;
+  const was = ed.undoBuf;
+  ed.snap();
+  const done = edMove(ed, k);
+  if (!done) ed.undoBuf = was; else ed.wrap = false;
+  return done;
+}
+function edMove(ed, k) {
   switch (k.id) {
     case 'LEFT': ed.left(); return true;
     case 'RIGHT': ed.right(); return true;
@@ -3209,6 +3412,10 @@ function openClip(ed) {
 
 // Вставка пункта меню: знак, массив знаков или шаблон {tpl}
 function edInsert(ed, x) {
+  ed.snap();
+  try { edInsert0(ed, x); } finally { ed.wrap = false; }
+}
+function edInsert0(ed, x) {
   if (x && x.tpl) {
     if (ed.math) ed.tpl(x.tpl, x.first); else if (x.line) ed.insAll([].concat(x.line));
     return;
@@ -3256,7 +3463,7 @@ function errorBox(type, onClose) {
   pushModal({
     lock: true,
     key(k) { if (['EXIT', 'AC', 'LEFT', 'RIGHT', 'EXE'].includes(k.id)) { popModal(); if (onClose) onClose(k); } },
-    draw() { lcd.popup([type, '', 'Press:[EXIT]'], { w: 290 }); }
+    draw() { const t = type.split('\n'); lcd.popup([...t, ...(t.length > 3 ? [] : ['']), 'Press:[EXIT]'], { w: t.length > 1 ? 310 : Math.max(290, type.length * 18 + 16) }); }
   });
 }
 // Вопрос «Да/Нет»: F1 — да, F6 — нет
@@ -3269,12 +3476,43 @@ function confirmBox(lines, onYes) {
     draw() { lcd.popup([...lines, ' Yes:[F1]', ' No :[F6]'], { w: 290 }); }
   });
 }
+// Строка состояния с сообщением прибора вместо значков
+function statusMsg(text) { statusBar([]); lcd.mini(48, 4, text, { px: 14, bold: false }); }
 function infoBox(lines, onClose) {
   pushModal({
     lock: true,
     key(k) { if (['EXIT', 'AC', 'EXE'].includes(k.id)) { popModal(); if (onClose) onClose(); } },
     draw() { lcd.popup(lines, { w: 300 }); }
   });
+}
+// Окно ввода одного числа: lines — надписи, last — подпись перед вводом («M[1~12]:»). EXE — принять, EXIT — отмена.
+// lo…hi — допустимые целые; first — клавиша, с которой начали ввод
+function askNumber(lines, last, lo, hi, onDone, first) {
+  const w = {
+    lock: true, buf: '',
+    key(k) {
+      if (isDigit(k.id) && !k.alpha && !k.shift) { if (this.buf.length < String(hi).length) this.buf += k.id; }
+      else if (k.id === 'DEL') this.buf = this.buf.slice(0, -1);
+      else if (k.id === 'AC' && this.buf) this.buf = '';
+      else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+      else if (k.id === 'EXE' && this.buf) {
+        const n = Number(this.buf);
+        if (n < lo || n > hi) { this.buf = ''; fail('Out of Domain'); }
+        popModal();
+        onDone(n);
+      }
+    },
+    draw() {
+      lcd.popup([...lines, '', ''], { w: 320, left: true });
+      const h = (lines.length + 2) * 24 + 20, y = Math.max(26, 24 + (168 - h) / 2) + 10 + (lines.length + 1) * 24;
+      lcd.text(32 + 60, y, last + this.buf);
+      UI.sawCursor = true;
+      const x = 92 + [...(last + this.buf)].length * 18 + 1;
+      if (UI.blink) lcd.line(x + .5, y + 2, x + .5, y + 22, '#000', 2);
+    }
+  };
+  pushModal(w);
+  if (first) w.key(first);
 }
 // Выполнить с показом ошибки калькулятора
 function guard(fn, onClose) {
@@ -3286,8 +3524,8 @@ function guard(fn, onClose) {
 }
 
 // Строка состояния текущего режима
-function statusBar(tags) {
-  lcd.status(tags, UI.shift ? 'S' : UI.alock ? 'AL' : UI.alpha ? 'A' : null);
+function statusBar(tags, right) {
+  lcd.status(tags, UI.shift ? 'S' : UI.alock ? 'AL' : UI.alpha ? 'A' : null, right);
 }
 const dispTag = () => (S.disp === 'Norm' ? 'Norm' + S.dispN : S.disp + S.dispN);
 const stdTags = () => [S.io, S.angle, dispTag(), S.frac, S.cplx];
@@ -3303,11 +3541,14 @@ function drawEd(ed, x, yc, width, o) {
     const a = curOf(r.lay, ed.row, Math.min(ed.selA, ed.i)), b = curOf(r.lay, ed.row, Math.max(ed.selA, ed.i));
     if (a && b && b.x > a.x) lcd.rect(x - r.sx + a.x, yc + a.y - a.h / 2 - 1, b.x - a.x, a.h + 2, '#a9c8ff');
   }
-  drawLay(r.lay, x - r.sx, yc, o.color);
+  drawLay(r.lay, x - r.sx, yc, o.color, !o.color);
   if (o.cursor !== false) UI.sawCursor = true;
   if (o.cursor !== false && UI.blink && r.c) {
     const cx = x - r.sx + r.c.x, cy = yc + r.c.y;
-    lcd.line(cx + 0.5, cy - r.c.h / 2 + 1, cx + 0.5, cy + r.c.h / 2 - 1, o.color || '#000', 2);
+    if (ed.over && !ed.math) lcd.rect(cx, cy + r.c.h / 2 - 3, 17, 2, o.color || '#000');       // замена: черта под знаком
+    else if (ed.empty) lcd.frame(cx + 1, cy - r.c.h / 2 + 2, 15, r.c.h - 4, o.color || '#000', 1.5);       // пустая строка — рамка
+    else lcd.line(cx + 0.5, cy - r.c.h / 2 + 1, cx + 0.5, cy + r.c.h / 2 - 1, o.color || '#000', 2);
+    if (ed.wrap) lcd.glyph('▶', cx + 7, cy, 14, o.color || '#000');
   }
   lcd.unclip();
   if (r.sx > 0) lcd.glyph('◀', x + 5, yc, 14, '#000');
@@ -3344,7 +3585,7 @@ function press(id) {
     redraw();
     return;
   }
-  const k = { id, shift: UI.shift, alpha: UI.alpha && !UI.shift };
+  const k = { id, shift: UI.shift, alpha: UI.alpha && !UI.shift, lock: UI.alock };
   UI.shift = false;
   if (!UI.alock) UI.alpha = false;
   const top = UI.modals.length ? UI.modals[UI.modals.length - 1] : UI.app;
@@ -3713,7 +3954,7 @@ const SETUP_DEF = {
   mode: ['Mode', ['Comp']],
   cplx: ['Complex Mode', ['Real', 'a+bi', 'r∠θ']],
   frac: ['Frac Result', ['d/c', 'ab/c']],
-  funcType: ['Func Type', ['Y=', 'r=', 'Param', 'X=', 'Y>', 'Y<', 'Y≥', 'Y≤']],
+  funcType: ['Func Type', ['Y=', 'r=', 'Param', 'X=', null, 'Y>', 'Y<', 'Y≥', 'Y≤']],
   drawType: ['Draw Type', ['Connect', 'Plot']],
   deriv: ['Derivative', ['On', 'Off']],
   angle: ['Angle', ['Deg', 'Rad', 'Gra']],
@@ -3732,25 +3973,27 @@ const SETUP_RUN = ['io', 'mode', 'frac', 'funcType', 'drawType', 'deriv', 'angle
 
 function openSetup(keys, onClose) {
   const scr = {
-    sel: 0, top: 0, ask: null,
+    sel: 0, top: 0, page: 0,
+    // пункты строки на F1–F6; больше шести — страницы по пять с ▷ на F6
+    opts() {
+      const o = SETUP_DEF[keys[this.sel]][1];
+      return o.length <= 6 ? o : [...o.slice(this.page * 5, this.page * 5 + 5), ...Array(5).fill(null)].slice(0, 5).concat('▷');
+    },
     key(k) {
-      if (this.ask) {                  // ждём число знаков для Fix/Sci
-        if (isDigit(k.id)) { S.disp = this.ask; S.dispN = Number(k.id); this.ask = null; }
-        else if (k.id === 'EXIT' || k.id === 'AC') this.ask = null;
-        return;
-      }
-      const key = keys[this.sel], opts = SETUP_DEF[key][1];
+      const key = keys[this.sel], opts = this.opts();
       const f = fIndex(k);
-      if (f >= 0 && f < opts.length) {
+      if (f >= 0) {
+        if (!opts[f]) return;
+        if (opts[f] === '▷') { this.page = (this.page + 1) % Math.ceil(SETUP_DEF[key][1].length / 5); return; }
         if (key === 'disp') {
           if (opts[f] === 'Norm') { S.dispN = S.disp === 'Norm' && S.dispN === 1 ? 2 : 1; S.disp = 'Norm'; }
-          else this.ask = opts[f];
+          else { const d = opts[f]; askNumber([d], '[0~9]: ', 0, 9, (n) => { S.disp = d; S.dispN = n; }); }   // число знаков — и EXE
         } else S[key] = opts[f];
         return;
       }
-      if (k.id === 'UP') this.sel = (this.sel + keys.length - 1) % keys.length;
-      else if (k.id === 'DOWN') this.sel = (this.sel + 1) % keys.length;
-      else if (k.id === 'EXIT' || k.id === 'EXE') { popModal(); if (onClose) onClose(); return; }
+      if (k.id === 'UP') { this.sel = (this.sel + keys.length - 1) % keys.length; this.page = 0; }
+      else if (k.id === 'DOWN') { this.sel = (this.sel + 1) % keys.length; this.page = 0; }
+      else if (k.id === 'EXIT') { popModal(); if (onClose) onClose(); return; }
       if (this.sel < this.top) this.top = this.sel;
       if (this.sel > this.top + 6) this.top = this.sel - 6;
     },
@@ -3767,8 +4010,8 @@ function openSetup(keys, onClose) {
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 34, 12, '#000');
       if (this.top + 7 < keys.length) lcd.glyph('▼', LW - 9, 184, 12, '#000');
-      lcd.fmenu(SETUP_DEF[keys[this.sel]][1].map((l) => ({ l, k: 'cmd' })));
-      if (this.ask) lcd.popup([this.ask + ' [0~9]', '', 'Press a digit'], { w: 280 });
+      const names = SETUP_DEF[keys[this.sel]][2] || {};
+      lcd.fmenu(this.opts().map((l) => l && { l: names[l] || l, k: 'cmd' }));
     }
   };
   pushModal(scr);
@@ -3880,35 +4123,39 @@ const MATH_MENU = [
 const notHere = (what) => () => infoBox([what, 'not available', '', 'Press:[EXIT]']);
 const OPTN_RUN = [
   mi('LIST', [mi('List', 'List '), mi('Lst→Mat', 'List→Mat('), mi('Dim', 'Dim '), mi('Fill(', 'Fill('), mi('Seq', 'Seq('),
-    mi('Min', 'Min('), mi('Max', 'Max('), mi('Mean', 'Mean('), mi('Median', 'Median('), mi('Augment', 'Augment('),
+    mi('Min', 'Min('), mi('Max', 'Max('), mi('Mean', 'Mean('), mi('Med', 'Median('), mi('Augment', 'Augment('),
     mi('Sum', 'Sum '), mi('Prod', 'Prod '), mi('Cuml', 'Cuml '), mi('%', 'Percent '), mi('ΔList', 'ΔList ')]),
   mi('MAT/VCT', [mi('Mat', 'Mat '), mi('Mat→Lst', 'Mat→List('), mi('Det', 'Det '), mi('Trn', 'Trn '), mi('Augment', 'Augment('),
     mi('Identity', 'Identity '), mi('Dim', 'Dim '), mi('Fill(', 'Fill('), mi('Ref', 'Ref '), mi('Rref', 'Rref ')]),
   mi('COMPLEX', [mi('i', 'i'), mi('Abs', T('abs', 'Abs ')), mi('Arg', 'Arg '), mi('Conjg', 'Conjg '), null,
     mi('ReP', 'ReP '), mi('ImP', 'ImP '), mi(CX_POLAR, CX_POLAR), mi(CX_RECT, CX_RECT)]),
   mi('CALC', [mi('Solve', 'Solve('), mi('d/dx', T('ddx', 'd/dx(')), mi('d²/dx²', T('d2dx', 'd²/dx²(')), mi('∫dx', T('int', '∫(')), mi('SolveN', 'SolveN('),
-    mi('FMin', 'FMin('), mi('FMax', 'FMax('), mi('Σ(', T('sum', 'Σ(')), mi('logab', T('logab', 'logab(')), mi('Int÷', 'Int÷'),
+    mi('FMin', 'FMin('), mi('FMax', 'FMax('), mi('Σ(', T('sum', 'Σ(')), mi('logab', T('logab', 'logab(')), null, mi('Int÷', 'Int÷'),
     mi('Rmdr', 'Rmdr')]),
-  mi('STAT', [
-    mi('DIST', [mi('NORM', [mi('Npd', 'NormPD('), mi('Ncd', 'NormCD('), mi('InvN', 'InvNormCD(')]),
+  mi('STAT', [null, null,              // F1 и F2 — x̂ и ŷ, их здесь нет
+    mi('DIST', [mi('NORM', [mi('Npd', 'NormPD('), mi('Ncd', 'NormCD('), mi('InvN', 'InvNormCD(')]), null, null, null,
       mi('BINOMIAL', [mi('Bpd', 'BinomialPD('), mi('Bcd', 'BinomialCD(')]),
-      mi('POISSON', [mi('Ppd', 'PoissonPD('), mi('Pcd', 'PoissonCD(')])]),
+      mi('POISSON', [mi('Ppd', 'PoissonPD('), mi('Pcd', 'PoissonCD(')]), null, null]),
     mi('StdDev', 'StdDev('), mi('Var', 'Variance(')]),
   mi('CONVERT', notHere('Unit conversion')),
   mi('HYPERBL', [mi('sinh', 'sinh '), mi('cosh', 'cosh '), mi('tanh', 'tanh '), mi('sinh' + G.INV, 'sinh' + INVS), mi('cosh' + G.INV, 'cosh' + INVS), mi('tanh' + G.INV, 'tanh' + INVS)]),
   mi('PROB', [mi('x!', '!'), mi('nPr', G.PERM), mi('nCr', G.COMB),
-    mi('RAND', [mi('Ran#', 'Ran# '), mi('Int', 'RanInt#('), mi('Norm', 'RanNorm#('), mi('Bin', 'RanBin#('), mi('List', 'RanList#(')]),
-    mi('P(', 'P('), mi('Q(', 'Q('), mi('R(', 'R(')]),
-  mi('NUMERIC', [mi('Abs', T('abs', 'Abs ')), mi('Int', 'Int '), mi('Frac', 'Frac '), mi('Intg', 'Intg '), mi('RndFix', 'RndFix('),
+    mi('RAND', [mi('Ran#', 'Ran# '), mi('Int', 'RanInt#('), mi('Norm', 'RanNorm#('), mi('Bin', 'RanBin#('), mi('List', 'RanList#(')]), null,
+    mi('P(', 'P('), mi('Q(', 'Q('), mi('R(', 'R('), mi('t(', 't(')]),
+  mi('NUMERIC', [mi('Abs', T('abs', 'Abs ')), mi('Int', 'Int '), mi('Frac', 'Frac '), mi('Rnd', 'Rnd'), mi('Intg', 'Intg '), mi('RndFix', 'RndFix('),
     mi('GCD', 'GCD('), mi('LCM', 'LCM('), mi('MOD', 'MOD('), mi('MOD_Exp', 'MOD_Exp(')]),
-  mi('ANGLE', [mi('°', '°'), mi('r', G.RAD), mi('g', G.GRA), mi('Pol(', 'Pol('), mi('Rec(', 'Rec(')])
+  mi('ANGLE', [mi('°', '°'), mi('r', G.RAD), mi('g', G.GRA), mi('°’”', G.DMS), mi('←°’”', () => runApp.toDms()), mi('Pol(', 'Pol('), mi('Rec(', 'Rec('), mi(DMS_CMD, DMS_CMD)])
 ];
 const VARS_RUN = [null, null, null, mi('GRAPH', [mi('Y', G.YV)])];
 
+// Что само подставляет Ans перед собой сразу после ответа (меню OPTN)
+const ANS_INS = new Set(['!', G.PERM, G.COMB, 'Int÷', 'Rmdr', '°', G.RAD, G.GRA, G.DMS, DMS_CMD, CX_POLAR, CX_RECT]);
 const ANS_KEYS = new Set(['ADD', 'SUB', 'MUL', 'DIV', 'POW', 'SQR', 'STO']);
 
 const runApp = {
-  hist: [], ed: null, sel: -1, off: 0, menu: null, base: null,
+  // sel — выбранная запись истории (−1 — строка ввода), onAns — выбран её ответ, asx — его сдвиг вбок;
+  // rep — какое прошлое выражение вызвано в Line (там история не правится, а повторяется)
+  hist: [], ed: null, sel: -1, onAns: false, asx: 0, rep: -1, off: 0, menu: null, base: null,
 
   enter() {
     if (!this.ed) this.ed = new MathEd(S.io === 'Math');
@@ -3917,7 +4164,7 @@ const runApp = {
   },
   syncMode() {
     const m = S.io === 'Math';
-    if (this.ed.math !== m) { this.ed = new MathEd(m); this.sel = -1; }
+    if (this.ed.math !== m) { this.ed = new MathEd(m); this.toEnd(); }
   },
   setBase() {
     const items = [
@@ -3930,37 +4177,68 @@ const runApp = {
     this.menu = this.base;
   },
   // экран такой же, как сразу после входа в режим (см. 92-resume.js)
-  fresh() { return this.sel < 0 && this.ed.empty && this.menu === this.base && this.menu.depth === 1 && this.menu.top.page === 0; },
+  fresh() { return this.sel < 0 && this.rep < 0 && this.ed.empty && this.menu === this.base && this.menu.depth === 1 && this.menu.top.page === 0; },
   setup() { return SETUP_RUN; },
   onSetup() { this.syncMode(); this.setBase(); },
 
-  jump(i) {
-    if (i < 0 || !this.hist.length) { this.sel = -1; this.ed.clear(); return; }
-    this.sel = 0; this.ed.set(this.hist[0].row);
+  toEnd() { this.sel = -1; this.onAns = false; this.rep = -1; if (!this.ed.empty) this.ed.clear(); },
+  pick(i, ans) { this.sel = i; this.onAns = !!ans; this.asx = 0; this.ed.set(this.hist[i].row, true); },
+  jump(i) { if (i < 0 || !this.hist.length || !this.ed.math) this.toEnd(); else this.pick(0); },
+  // ▲ ▼ по истории: выражение и ответ — отдельные остановки
+  walk(d) {
+    if (d < 0) {
+      if (this.onAns) this.pick(this.sel);
+      else { const t = this.sel < 0 ? this.hist.length - 1 : this.sel - 1; if (t >= 0) this.pick(t, true); }
+    } else if (this.sel >= 0) {
+      if (!this.onAns) this.pick(this.sel, true);
+      else if (this.sel + 1 < this.hist.length) this.pick(this.sel + 1);
+      else this.toEnd();
+    }
+  },
+  // Line: ▲ — предыдущее вычисление, ▼ — следующее; правка создаёт новое, старая запись остаётся
+  replay(d) {
+    const n = this.hist.length, t = this.rep < 0 ? (d < 0 ? n - 1 : -1) : this.rep + d;
+    if (t < 0) return;
+    if (t >= n) { this.rep = -1; this.ed.clear(); return; }
+    this.rep = t; this.ed.set(this.hist[t].row);
   },
   delLine() {
     if (this.sel < 0) return;
     this.hist.splice(this.sel, 1);
-    if (this.sel >= this.hist.length) { this.sel = -1; this.ed.clear(); } else this.ed.set(this.hist[this.sel].row);
+    if (this.sel >= this.hist.length) this.toEnd(); else this.pick(this.sel, this.onAns);
   },
 
   // Вычислить строку → запись истории. Ошибки калькулятора пробрасываются
   run1(row, math, show) {
     const e = { row, math, kind: 'num', val: null, mode: 'auto', frac: null, form: null };
     cxTakeHint();
-    const v = evalTokens(rowTokens(row));
-    if (isNum(v) || isCx(v)) { e.val = v; mem.ans = v; e.form = cxTakeHint(); }   // form — вид ответа по команде ▶r∠θ / ▶a+bi
-    else if (isL(v)) { e.kind = 'done'; mem.listAns = v.a; if (show) listView('Ans', v.a); }
-    else if (isM(v)) { e.kind = 'done'; mem.matAns = v.m; if (show) matView('Ans', v.m); }
-    else e.kind = 'done';
+    const toks = rowTokens(row), v = evalTokens(toks);
+    if (isNum(v) || isCx(v)) {
+      e.val = v;
+      if (math || !toks.includes('→')) mem.ans = v;      // в Line запись в память Ans не меняет
+      e.form = cxTakeHint();                             // вид ответа по команде ▶r∠θ, ▶a+bi, ▶DMS
+    } else if (isL(v)) {               // в Math список до 20 чисел и матрица до 6×6 видны прямо в истории
+      mem.listAns = v.a;
+      if (math && v.a.length <= 20) { e.kind = 'list'; e.val = v.a; } else { e.kind = 'done'; if (show) listView('ListAns', v.a); }
+    } else if (isM(v)) {
+      mem.matAns = v.m;
+      if (math && v.m.length <= 6 && v.m[0].length <= 6) { e.kind = 'mat'; e.val = v.m; } else { e.kind = 'done'; if (show) matView('MatAns', v.m); }
+    } else e.kind = 'done';
     return e;
   },
   exe() {
+    try { this.exe1(); } catch (e) {
+      if (e instanceof CalcError && !this.ed.empty) edToError(this.ed, e);      // курсор — на место ошибки
+      throw e;
+    }
+  },
+  exe1() {
     if (this.ed.empty) {
       if (this.sel >= 0 || !this.hist.length) return;
       const last = this.hist[this.hist.length - 1];
       this.hist.push(this.run1(cloneRow(last.row), last.math, true));
-    } else if (this.sel >= 0) {
+    } else if (this.onAns) return;
+    else if (this.sel >= 0) {
       const at = this.sel;
       this.hist[at] = this.run1(this.ed.get(), this.ed.math, at === this.hist.length - 1);
       for (let i = at + 1; i < this.hist.length; i++) {
@@ -3971,13 +4249,21 @@ const runApp = {
       }
     } else this.hist.push(this.run1(this.ed.get(), this.ed.math, true));
     if (this.hist.length > 60) this.hist.splice(0, this.hist.length - 60);
-    this.sel = -1;
-    this.ed.clear();
+    this.toEnd();
+  },
+  // последний (или выбранный) ответ — в градусы, минуты, секунды и обратно
+  toDms() {
+    const e = this.hist[this.sel >= 0 ? this.sel : this.hist.length - 1];
+    if (e && e.kind === 'num' && !isCx(e.val)) e.form = e.form === 'dms' ? null : 'dms';
   },
   toggleSD(shift) {
     const e = this.sel >= 0 ? this.hist[this.sel] : this.hist[this.hist.length - 1];
+    if (e && (e.kind === 'list' || e.kind === 'mat')) {
+      if (!shift && e.val.flat().some((x) => valExact(x, e.math, null))) e.mode = e.mode === 'dec' ? 'auto' : 'dec';
+      return;
+    }
     if (!e || e.kind !== 'num') return;
-    if (isCx(e.val) || e.form === 'polar') { if (!shift) cxToggleSD(e); return; }
+    if (isCx(e.val) || e.form === 'polar' || e.form === 'dms') { if (!shift) cxToggleSD(e); return; }
     const form = () => { const sv = S.frac; if (e.frac) S.frac = e.frac; try { return exactForm(e.val, e.math); } finally { S.frac = sv; } };
     if (shift) {
       if (!e.val.ex || !exIsRat(e.val.ex) || exIsInt(e.val.ex)) return;
@@ -4006,7 +4292,8 @@ const runApp = {
       const it = this.menu.press(f);
       if (it && it.fn) it.fn();
       else if (it && it.ins !== undefined) {
-        if (ed.empty && this.sel < 0 && ['!', G.PERM, G.COMB, 'Int÷', 'Rmdr'].includes(it.ins)) ed.ins('Ans');
+        if (this.onAns) this.toEnd();
+        if (ed.empty && this.sel < 0 && ANS_INS.has(it.ins)) ed.ins('Ans');
         edInsert(ed, it.ins);
       }
       return;
@@ -4019,37 +4306,42 @@ const runApp = {
       case 'VARS': if (!k.shift) this.menu = new FMenu(VARS_RUN); return;
       case 'EXE': this.exe(); return;
       case 'AC':
-        if (ed.empty && this.sel >= 0) this.sel = -1;
-        ed.clear();
+        if (this.onAns || (ed.empty && this.sel >= 0)) this.toEnd(); else { ed.clear(); this.rep = -1; }
         return;
       case 'SD': this.toggleSD(k.shift); return;
       case '4': if (k.shift) { openCatalog(ed); return; } break;
       default:
     }
     if (!k.shift && !k.alpha && (k.id === 'UP' || k.id === 'DOWN')) {
-      if (ed.vert(k.id === 'UP' ? -1 : 1)) return;
-      if (k.id === 'UP') {
-        const t = this.sel < 0 ? this.hist.length - 1 : this.sel - 1;
-        if (t >= 0) { this.sel = t; ed.set(this.hist[t].row); }
-      } else if (this.sel >= 0) {
-        if (this.sel + 1 < this.hist.length) { this.sel++; ed.set(this.hist[this.sel].row); } else { this.sel = -1; ed.clear(); }
-      }
+      const d = k.id === 'UP' ? -1 : 1;
+      if (!this.onAns && ed.vert(d)) return;
+      if (ed.math) this.walk(d); else this.replay(d);
       return;
     }
+    if (this.onAns) {                  // выбран ответ: ◄ ► двигают длинный ответ, набор — в новой строке
+      if (!k.shift && !k.alpha && (k.id === 'LEFT' || k.id === 'RIGHT')) { this.asx += k.id === 'LEFT' ? -54 : 54; return; }
+      if (k.id === 'DEL' || k.shift && k.id === 'DEL') return;
+      this.toEnd();
+    }
     if (!k.shift && !k.alpha && (k.id === 'LEFT' || k.id === 'RIGHT') && ed.empty && this.sel < 0) {
-      // после расчёта ◄ ► возвращают последнее выражение для правки
-      if (this.hist.length) ed.set(this.hist[this.hist.length - 1].row, k.id === 'RIGHT');
+      // Line: после расчёта ◄ ► возвращают последнее выражение для правки (в Math для этого есть история)
+      if (this.hist.length && !ed.math) ed.set(this.hist[this.hist.length - 1].row, k.id === 'RIGHT');
       return;
     }
     if (edNav(ed, k)) return;
-    if (ed.empty && this.sel < 0 && !k.alpha && ((!k.shift && ANS_KEYS.has(k.id)) || (k.shift && k.id === 'RPAR'))) ed.ins('Ans');
+    if (ed.empty && this.sel < 0 && !k.alpha && ((!k.shift && ANS_KEYS.has(k.id)) || (k.shift && (k.id === 'RPAR' || (k.id === 'POW' && !ed.math))))) ed.ins('Ans');
     typeKey(ed, k);
   },
 
   entryRow(e) {
     const sv = S.frac;
     if (e.frac) S.frac = e.frac;
-    try { return valRow(e.val, e.mode, e.math, e.form); } finally { S.frac = sv; }
+    const cell = (x) => valRow(x, e.mode, true, null);
+    try {
+      if (e.kind === 'list') return ['{', ...e.val.flatMap((x, i) => (i ? [',', ...cell(x)] : cell(x))), '}'];
+      if (e.kind === 'mat') return [{ t: 'mat', c: e.val[0].length, s: e.val.flat().map(cell) }];
+      return valRow(e.val, e.mode, e.math, e.form);
+    } finally { S.frac = sv; }
   },
 
   draw() {
@@ -4064,17 +4356,18 @@ const runApp = {
       active = blocks.length - 1;
     };
     this.hist.forEach((e, i) => {
-      if (i === this.sel) edBlock();
+      if (i === this.sel && !this.onAns) edBlock();
       else {
         const lay = layRow(e.row, 0, e.math, false);
         const a = Math.max(12, lay.a), d = Math.max(12, lay.d);
         blocks.push({ h: Math.ceil(a + d), a, lay });
       }
-      if (e.kind === 'num') {
+      if (i === this.sel && this.onAns) active = blocks.length;
+      if (e.kind === 'num' || e.kind === 'list' || e.kind === 'mat') {
         const lay = layStatic(this.entryRow(e));
         const a = Math.max(12, lay.a), d = Math.max(12, lay.d);
-        blocks.push({ h: Math.ceil(a + d), a, lay, right: true });
-      } else blocks.push({ h: 24, a: 12, text: e.kind === 'err' ? e.err : 'Done' });
+        blocks.push({ h: Math.ceil(a + d), a, lay, right: true, on: i === this.sel && this.onAns });
+      } else blocks.push({ on: i === this.sel && this.onAns, h: 24, a: 12, text: e.kind === 'err' ? e.err : 'Done' });
     });
     if (this.sel < 0) edBlock();
     let total = 0;
@@ -4083,7 +4376,7 @@ const runApp = {
     let off = this.off;
     if (this.sel < 0) off = Math.max(0, total - vh);
     else {
-      const b = blocks[active], nb = blocks[active + 1];
+      const b = blocks[active], nb = this.onAns ? null : blocks[active + 1];
       const bottom = nb ? nb.y + nb.h : b.y + b.h;
       if (bottom > off + vh) off = bottom - vh;
       if (b.y < off) off = b.y;
@@ -4095,11 +4388,21 @@ const runApp = {
       const y = top + b.y - off;
       if (y + b.h < top || y > top + vh) continue;
       const yc = y + b.a;
-      if (b.edit) { lcd.unclip(); lcd.clip(0, top, LW, vh); drawEd(ed, 1, yc, LW - 2); }
-      else if (b.text) lcd.text(LW - 2 - b.text.length * 18, y, b.text);
-      else if (b.right) drawLay(b.lay, Math.max(1, LW - 2 - b.lay.w), yc);
+      if (b.edit) { lcd.unclip(); lcd.clip(0, top, LW, vh); drawEd(ed, 1, yc, LW - 6); }
+      else if (b.text) { if (b.on) lcd.rect(0, y, LW, b.h, '#000'); lcd.text(LW - 6 - b.text.length * 18, y, b.text, { color: b.on ? '#fff' : '#000' }); }
+      else if (b.right) {
+        const over = b.lay.w - (LW - 8), ink = b.on ? '#fff' : '#000';
+        if (b.on) { lcd.rect(0, y, LW, b.h, '#000'); this.asx = Math.max(0, Math.min(this.asx, Math.max(0, over))); }
+        const sx = b.on ? this.asx : 0;
+        drawLay(b.lay, Math.max(1, LW - 6 - b.lay.w) - sx, yc, ink);
+        // ◄ ► — ответ продолжается за краем экрана
+        for (const [ch, x, need] of [['◀', 0, sx > 0], ['▶', LW - 16, over > sx]]) if (need) { lcd.rect(x, y, 12, b.h, b.on ? '#000' : '#fff'); lcd.glyph(ch, x + 6, yc, 14, b.on ? '#00e000' : '#e000e0'); }
+      }
       else { drawLay(b.lay, 1, yc); if (b.lay.w > LW - 2) { lcd.rect(LW - 12, y, 12, b.h, '#fff'); lcd.glyph('▶', LW - 6, yc, 14, '#000'); } }
     }
+    // полоса прокрутки: чем короче, тем длиннее история
+    if (total > vh) lcd.rect(LW - 3, top + (off / total) * vh, 3, Math.max(8, (vh / total) * vh), '#000080');
+    else lcd.rect(LW - 3, top, 3, vh, '#000080');
     lcd.unclip();
     lcd.fmenu(this.menu.labels());
   },
@@ -4162,7 +4465,7 @@ if (typeof stat1 === 'function' && typeof stat2 === 'function' && typeof statReg
     mi('V-WIN', [
       mi('X', [mi('min', 'Xmin'), mi('max', 'Xmax'), mi('scale', 'Xscl'), mi('dot', 'Xdot')]),
       mi('Y', [mi('min', 'Ymin'), mi('max', 'Ymax'), mi('scale', 'Yscl')]),
-      mi('T,θ', [mi('min', 'Tθmin'), mi('max', 'Tθmax'), mi('ptch', 'Tθptch')])
+      mi('T,θ', [mi('min', 'Tθmin'), mi('max', 'Tθmax'), mi('pitch', 'Tθptch')])
     ]),
     mi('FACTOR', ins('Xfct', 'Yfct')),
     mi('STAT', [
@@ -4172,7 +4475,8 @@ if (typeof stat1 === 'function' && typeof stat2 === 'function' && typeof statReg
     ]),
     mi('GRAPH', [mi('Y', G.YV)]),
     null,
-    mi('TABLE', [mi('Start', 'F Start'), mi('End', 'F End'), mi('pitch', 'F pitch')])
+    mi('TABLE', [mi('Start', 'F Start'), mi('End', 'F End'), mi('Pitch', 'F pitch')]),
+    null
   );
 }
 
@@ -4268,14 +4572,15 @@ function openMatList() {
   const define = (n, then) => numDialog('Dimension m×n', [['m', 2], ['n', 2]], (v) => {
     const [r, c] = v.map(Math.round);
     if (!(r >= 1 && r <= 20 && c >= 1 && c <= 20)) { errorBox('Dimension ERROR'); return; }
-    const old = mem.mats[n];
-    mem.mats[n] = Array.from({ length: r }, (_, i) => Array.from({ length: c }, (_, j) => (old && old[i] && old[i][j]) || RI(0)));
+    mem.mats[n] = Array.from({ length: r }, () => Array.from({ length: c }, () => RI(0)));
     if (then) then();
   });
   pushModal({
     sel: 0, top: 0,
     key(k) {
       const n = MAT_NAMES[this.sel], f = fIndex(k);
+      if (k.shift && k.id === 'NEG') { if (mem.matAns) matView('MatAns', mem.matAns); return; }
+      if (k.alpha && MAT_NAMES.includes(ALPHA_KEY[k.id])) { this.sel = MAT_NAMES.indexOf(ALPHA_KEY[k.id]); this.top = Math.max(0, Math.min(this.top, this.sel), this.sel - 5); return; }
       if (f === 0) { if (mem.mats[n]) confirmBox(['Delete Matrix?', ''], () => { delete mem.mats[n]; }); return; }
       if (f === 1) { confirmBox(['Delete All', 'Matrices?'], () => { mem.mats = {}; }); return; }
       if (f === 2) { define(n); return; }
@@ -4303,21 +4608,23 @@ function openMatList() {
 
 // ---------- каталог команд (SHIFT 4) ----------
 // Список команд по алфавиту; клавиша с буквой — переход к букве, EXE — вставить в выражение
+let catLast = '';                      // при следующем открытии — на той же команде
 function openCatalog(ed) {
   const names = new Map();
-  for (const t of [...PRE.keys(), ...FNA.keys(), 'Ans', 'List ', 'Mat ', 'Ran# ', 'Int÷', 'Rmdr', '!', 'π', '%', '°']) {
+  for (const t of [...PRE.keys(), ...FNA.keys(), 'Ans', 'List ', 'Mat ', 'Ran# ', 'Int÷', 'Rmdr', '!', 'π', '%', '°', 'Rnd']) {
     if (t === G.NEG || t === G.TEN || t === G.CBRT || t === '√') continue;
     names.set(t, t);
   }
   names.set(G.PERM, 'nPr'); names.set(G.COMB, 'nCr'); names.set(G.YV, 'Y (graph)');
   const items = [...names.entries()].map(([tok, show]) => ({ tok, show: show.trim() })).sort((a, b) => a.show.localeCompare(b.show, 'en', { sensitivity: 'base' }));
+  const at = Math.max(0, items.findIndex((it) => it.tok === catLast));
   pushModal({
-    sel: 0, top: 0,
+    sel: at, top: Math.max(0, Math.min(at, items.length - 6)),
     key(k) {
       const n = items.length;
       if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
       else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
-      else if (k.id === 'EXE' || k.id === 'F1') { popModal(); edInsert(ed, items[this.sel].tok); return; }
+      else if (k.id === 'EXE' || k.id === 'F1') { popModal(); catLast = items[this.sel].tok; edInsert(ed, catLast); return; }
       else if (k.id === 'EXIT' || k.id === 'AC') { popModal(); return; }
       else {
         const ch = ALPHA_KEY[k.id];
@@ -4439,7 +4746,7 @@ function sampleT(c, polar) {           // параметрическая или 
   const pts = [];
   // рисуем вчетверо мельче шага (кривая выходит гладкой), трассировка идёт с шагом ptch
   const steps = Math.floor((VW.tmax - VW.tmin) / VW.tptch + 1e-9);
-  if (!(VW.tptch > 0) || !(steps >= 0)) return pts;
+  if (!VW.tptch || !(steps >= 0)) return pts;
   const sub = steps > 1500 ? 1 : 4, n = Math.min(6000, steps * sub);
   for (let i = 0; i <= n; i++) {
     const t = VW.tmin + i * VW.tptch / sub;
@@ -4477,7 +4784,7 @@ function drawAxes() {
   const step = (scl, dot) => (scl > 0 && scl / dot >= 4 ? scl : 0);
   const sx = step(VW.xscl, xDot()), sy = step(VW.yscl, yDot());
   const ticks = (lo, hi, s, fn) => { if (!s) return; const n0 = Math.ceil(lo / s - 1e-9), n1 = Math.floor(hi / s + 1e-9); if (n1 - n0 > 400) return; for (let n = n0; n <= n1; n++) fn(n * s, n); };
-  if (S.grid !== 'Off' && sx && sy) {
+  if (S.grid !== 'Off' && (sx || sy)) {
     if (S.grid === 'Line') {
       g.strokeStyle = '#c9d6e6'; g.lineWidth = 1;
       g.beginPath();
@@ -4511,6 +4818,7 @@ function drawAxes() {
   if (S.label === 'On') {
     lcd.mini(LW - 4, Math.max(GA.top + 1, Math.min(GA.bottom - 15, ay - 15)), 'x', { px: 13, align: 'r' });
     lcd.mini(Math.min(LW - 10, ax + 5), GA.top + 1, 'y', { px: 13 });
+    if (x0 >= 0 && x0 <= LW && y0 >= GA.top && y0 <= GA.bottom) lcd.mini(x0 - 4, Math.min(GA.bottom - 15, y0 + 1), 'O', { px: 13, align: 'r' });
   }
 }
 
@@ -4540,12 +4848,12 @@ function drawPointer(px, py, color) {
   }
 }
 // Подписи внизу графика: a — слева, b — справа, upper — строкой выше; menu — показано ли меню F1–F6
-function drawCoords(a, b, upper, menu) {
+function drawCoords(a, b, upper, menu, side) {      // side — подпись upper справа
   const y = LH - 17 - (menu ? 24 : 0);
   if (upper) {
-    const w = lcd.miniW(upper, { px: 14 });
-    lcd.rect(1, y - 17, w + 6, 17, '#fff');
-    lcd.mini(4, y - 16, upper, { px: 14 });
+    const w = lcd.miniW(upper, { px: 14 }), x = side ? 193 : 1;
+    lcd.rect(x, y - 17, w + 6, 17, '#fff');
+    lcd.mini(x + 3, y - 16, upper, { px: 14 });
   }
   if (a) { const w = lcd.miniW(a, { px: 14 }); lcd.rect(1, y, w + 6, 17, '#fff'); lcd.mini(4, y + 1, a, { px: 14 }); }
   if (b) { const w = lcd.miniW(b, { px: 14 }); lcd.rect(193, y, w + 6, 17, '#fff'); lcd.mini(196, y + 1, b, { px: 14 }); }
@@ -4597,7 +4905,7 @@ class FuncList {
   commit() {
     const fn = this.fn(), ed = this.ed;
     if (ed.empty) { this.stopEdit(); return; }
-    parse(ed.tokens());                // при ошибке — Syntax ERROR, остаёмся в редакторе
+    edParse(ed);                // при ошибке — Syntax ERROR, остаёмся в редакторе
     const fresh = !fn.row.length && !fn.row2.length;
     if (fresh) { fn.type = S.funcType; fn.sel = true; }
     if (this.part) fn.row2 = ed.get(); else fn.row = ed.get();
@@ -4624,13 +4932,9 @@ class FuncList {
     const fn = this.fn();
     if (fnDefined(fn)) fn.sel = !fn.sel;
   }
-  colorMenu() {
-    const fn = this.fn();
-    return COLOR_NAMES.map((c) => mi(c, () => { fn.color = c; this.base.reset(); this.menu = this.base; }));
-  }
   styleMenu() {
     const fn = this.fn();
-    return FN_STYLES.map((s) => mi(s, () => { fn.style = s; this.base.reset(); }));
+    return FN_STYLES.map((s) => mi(s === 'Normal' ? 'Norm' : s, () => { fn.style = s; this.base.reset(); }));
   }
 
   key(k) {
@@ -4678,7 +4982,9 @@ class FuncList {
       case 'EXE': if (this.o.onExe) this.o.onExe(); return;
       case 'DEL': this.del(); return;
       case 'EXIT': if (!this.menu.back() && this.menu !== this.base) this.menu = this.base; return;
-      case '5': if (k.shift) { if (fnDefined(this.fn())) this.menu = new FMenu(this.colorMenu()); return; } break;
+      case '5': if (k.shift) { fnFormat(this.cur); return; } break;
+      case 'OPTN': this.startEdit(false); this.key(k); return;
+      case 'VARS': if (!k.shift) { this.startEdit(false); this.key(k); } return;
       default:
     }
     // начало ввода новой формулы
@@ -4717,15 +5023,16 @@ class FuncList {
       if (ry + r.h < 48 || ry > 48 + vh) continue;
       const on = r.i === this.cur && r.p === this.part && !this.ed;
       const yc = ry + r.a, label = fnLabel(r.i, r.type, r.p);
-      if (on) lcd.rect(0, ry, LW, r.h, HILITE);
-      const ink = on ? '#fff' : '#000';
+      const own = COLORS[r.fn.color];
+      if (on) lcd.rect(0, ry, LW, r.h, own);
+      const ink = on ? '#fff' : own;
       lcd.text(0, yc - 12, label, { color: ink });
       const lx = label.length * 18;
       const rel = r.defined || r.editing ? fnRel(r.type) : ':';
       if (r.defined && r.fn.sel && !r.editing) {
         // выбранная для построения функция: знак «=» в рамке
-        lcd.rect(lx + 1, yc - 10, 16, 20, on ? '#fff' : '#000');
-        lcd.glyph(rel, lx + 9, yc, 24, on ? '#000' : '#fff');
+        lcd.rect(lx + 1, yc - 10, 16, 20, on ? '#fff' : own);
+        lcd.glyph(rel, lx + 9, yc, 24, on ? own : '#fff');
       } else lcd.glyph(rel, lx + 9, yc, 24, ink);
       const ex = lx + 18, ew = LW - 44 - ex;
       if (r.editing) { lcd.unclip(); lcd.clip(0, 48, LW, vh); drawEd(this.ed, ex, yc, ew); }
@@ -4737,18 +5044,61 @@ class FuncList {
       }
       // образец линии
       if (r.p === 0) {
-        lcd.rect(LW - 40, yc - 9, 36, 18, '#fff');
-        lcd.frame(LW - 40, yc - 9, 36, 18, on ? '#fff' : '#888', 1);
-        const g = lcd.g, st = r.fn.style;
-        g.strokeStyle = COLORS[r.fn.color]; g.lineWidth = st === 'Thick' ? 3.6 : st === 'Thin' ? 1 : 2; g.lineCap = 'butt';
-        g.setLineDash(st === 'Broken' ? [5, 4] : st === 'Dot' ? [1.5, 3.5] : []);
-        g.beginPath(); g.moveTo(LW - 35, yc); g.lineTo(LW - 9, yc); g.stroke();
-        g.setLineDash([]);
+        fnSample(LW - 44, yc, r.fn.style, ink);
       }
     }
     lcd.unclip();
     lcd.fmenu(this.ed && this.menuKind === 'edit' ? [] : this.menu.labels());
   }
+}
+
+// Образец линии в скобках: [ — ]
+function fnSample(x, yc, st, color) {
+  const g = lcd.g;
+  lcd.glyph('[', x + 5, yc, 18, color); lcd.glyph(']', x + 37, yc, 18, color);
+  g.strokeStyle = color; g.lineWidth = st === 'Thick' ? 3.6 : st === 'Thin' ? 1 : 2; g.lineCap = 'butt';
+  g.setLineDash(st === 'Broken' ? [5, 4] : st === 'Dot' ? [1.5, 3.5] : []);
+  g.beginPath(); g.moveTo(x + 10, yc); g.lineTo(x + 32, yc); g.stroke();
+  g.setLineDash([]);
+}
+// SHIFT 5 (FORMAT): стиль и цвет линии функции i. EXIT — принять, AC — отменить
+function fnFormat(i, onDone) {
+  const fn = mem.fn[i], was = { style: fn.style, color: fn.color };
+  const frame = () => { lcd.rect(28, 40, 328, 148, '#fff'); lcd.frame(28, 40, 328, 148, '#0000a0', 3); };
+  const row = (r, x, w, on, text) => { const y = 48 + r * 24; if (on) lcd.rect(x, y, w, 24, HILITE); lcd.text(x + 2, y, text, { color: on ? '#fff' : '#000' }); return y + 12; };
+  const choose = (names, cur, set, draw) => pushModal({
+    lock: true, sel: Math.max(0, names.indexOf(cur)),
+    key(k) {
+      const n = names.length, d = isDigit(k.id) && !k.shift && !k.alpha ? Number(k.id) : 0;
+      if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
+      else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
+      else if (d >= 1 && d <= n) { set(names[d - 1]); popModal(); }
+      else if (k.id === 'EXE') { set(names[this.sel]); popModal(); }
+      else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+    },
+    draw() { frame(); names.forEach((n, j) => draw(n, j, j === this.sel)); }
+  });
+  const styles = () => choose(FN_STYLES, fn.style, (s) => { fn.style = s; }, (s, j, on) => fnSample(300, row(j, 36, 262, on, (j + 1) + ':' + (s === 'Normal' ? 'Norm' : s)), s, '#000'));
+  const colors = () => choose(COLOR_NAMES, fn.color, (c) => { fn.color = c; }, (c, j, on) => {
+    const x = j < 4 ? 32 : 198, yc = row(j % 4, x, 9 * 14 + 4, on, '');
+    lcd.text(x + 2, yc - 10, (j + 1) + ':' + c, { h: 19, color: on ? '#fff' : '#000' });
+    lcd.rect(x + 132, yc - 9, 22, 18, COLORS[c]);
+  });
+  pushModal({
+    lock: true, sel: 0,
+    key(k) {
+      if (k.id === 'UP' || k.id === 'DOWN') this.sel = 1 - this.sel;
+      else if (k.id === '1' || k.id === '2') { this.sel = Number(k.id) - 1; (this.sel ? colors : styles)(); }
+      else if (k.id === 'EXE') (this.sel ? colors : styles)();
+      else if (k.id === 'EXIT' || k.id === 'AC') { if (k.id === 'AC') Object.assign(fn, was); popModal(); if (onDone) onDone(); }
+    },
+    draw() {
+      frame();
+      fnSample(300, row(0, 36, 262, this.sel === 0, '1:Line Style'), fn.style, '#000');
+      lcd.rect(304, row(1, 36, 262, this.sel === 1, '2:Line Color') - 9, 36, 18, COLORS[fn.color]);
+      lcd.text(40, 160, 'OK:[EXIT] Cancel:[AC]', { h: 18, color: '#e000e0' });
+    }
+  });
 }
 
 // ---------- ввод числа в поле (V-Window, таблицы, списки) ----------
@@ -4778,17 +5128,17 @@ function startsNumber(k) {
 const SETUP_GRAPH = ['io', 'drawType', 'graphFunc', 'deriv', 'angle', 'coord', 'grid', 'axes', 'label', 'disp'];
 
 // ---------- экран View Window ----------
-const VW_ROWS = [['Xmin', 'xmin'], [' max', 'xmax'], [' scale', 'xscl'], [' dot', 'dot'], ['Ymin', 'ymin'], [' max', 'ymax'], [' scale', 'yscl'], ['T' + 'θ min', 'tmin'], ['   max', 'tmax'], ['   ptch', 'tptch']];
+const VW_ROWS = [['Xmin', 'xmin'], [' max', 'xmax'], [' scale', 'xscl'], [' dot', 'dot'], ['Ymin', 'ymin'], [' max', 'ymax'], [' scale', 'yscl'], ['T' + 'θmin', 'tmin'], ['  max', 'tmax'], ['  ptch', 'tptch']];
 const VW_MEM = [null, null, null, null, null, null];   // V-MEM: шесть сохранённых окон
 function openVWindow(onClose) {
-  const slots = (fn) => VW_MEM.map((_, n) => mi('V-Win' + (n + 1), () => fn(n)));
+  const slot = (title, fn) => () => { menu.reset(); askNumber([title], 'V-Win[1~6]: ', 1, 6, (n) => fn(n - 1)); };
   const menu = new FMenu([
     mi('INITIAL', () => vwSet('INITIAL')),
     mi('TRIG', () => vwSet('TRIG')),
     mi('STANDRD', () => vwSet('STANDRD')),
     mi('V-MEM', [
-      mi('STORE', slots((n) => { VW_MEM[n] = { ...VW }; menu.reset(); })),
-      mi('RECALL', slots((n) => { if (!VW_MEM[n]) { errorBox('Memory ERROR'); return; } Object.assign(VW, VW_MEM[n]); menu.reset(); }))
+      mi('STORE', slot('Store In', (n) => { VW_MEM[n] = { ...VW }; })),
+      mi('RECALL', slot('Recall From', (n) => { if (!VW_MEM[n]) { errorBox('Memory ERROR'); return; } Object.assign(VW, VW_MEM[n]); }))
     ]),
     mi('SQUARE', [
       mi('Y-BASE', () => { const c = (VW.xmin + VW.xmax) / 2, h = yDot() * GA.w / 2; VW.xmin = r15(c - h); VW.xmax = r15(c + h); menu.reset(); }),
@@ -4800,7 +5150,9 @@ function openVWindow(onClose) {
     get(key) { return key === 'dot' ? xDot() : VW[key]; },
     put(key, v) {
       if (key === 'dot') { if (!(v > 0)) fail('Ma ERROR'); VW.xmax = r15(VW.xmin + v * GA.w); }
+      else if (key === 'tptch') { if (!v) fail('Range ERROR'); VW.tptch = v; }
       else VW[key] = v;
+      if (key[0] === 't') VW.tptch = Math.abs(VW.tptch) * (VW.tmax < VW.tmin ? -1 : 1);      // max меньше min — шаг отрицательный
     },
     move(d) {
       this.sel = (this.sel + d + VW_ROWS.length) % VW_ROWS.length;
@@ -4815,8 +5167,8 @@ function openVWindow(onClose) {
       const f = fIndex(k);
       if (f >= 0) { const it = menu.press(f); if (it && it.fn) it.fn(); return; }
       if (k.id === 'UP') this.move(-1);
-      else if (k.id === 'DOWN' || k.id === 'EXE') this.move(1);
-      else if (k.id === 'EXIT') { if (!menu.back()) { popModal(); if (onClose) onClose(); } }
+      else if (k.id === 'DOWN') this.move(1);
+      else if (k.id === 'EXIT' || k.id === 'EXE') { if (k.id === 'EXE' || !menu.back()) { popModal(); if (onClose) onClose(); } }
       else if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
     },
     draw() {
@@ -4826,13 +5178,14 @@ function openVWindow(onClose) {
         const i = this.top + r;
         if (i >= VW_ROWS.length) break;
         const [label, key] = VW_ROWS[i], y = 48 + r * 24;
-        lcd.text(18, y, label);
-        lcd.text(8 * 18, y, ':');
-        const on = i === this.sel;
-        if (on && this.field) this.field.draw(9 * 18, y + 12, LW - 9 * 18 - 4);
+        const on = i === this.sel, ink = { color: on && !this.field ? '#fff' : '#000' };
+        if (on && !this.field) lcd.rect(0, y, LW - 20, 24, HILITE);
+        lcd.text(0, y, label, ink);
+        lcd.text(7 * 18, y, ':', ink);
+        if (on && this.field) this.field.draw(8 * 18, y + 12, LW - 8 * 18 - 24);
         else {
           const s = fmtFit(this.get(key), 12);
-          lcd.text(9 * 18, y, s, on ? { inv: true } : undefined);
+          lcd.text(8 * 18, y, s, ink);
         }
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 58, 12, '#000');
@@ -4886,9 +5239,10 @@ const graphApp = {
         menu: (l) => [
           mi('SELECT', () => l.select()),
           mi('DELETE', () => l.del()),
-          mi('TYPE', [...FN_TYPES.slice(0, 4).map((t) => mi(t, () => { S.funcType = t; l.base.reset(); })), null,
+          mi('TYPE', [...FN_TYPES.slice(0, 4).map((t) => mi(t, () => { S.funcType = t; l.base.reset(); })),
+            mi('CONVERT', ['Y=', ...FN_TYPES.slice(4)].map((t) => mi('▶' + t, () => { const q = l.fn(); if (fnDefined(q) && fnIsY(q)) { q.type = t; fnTouch(); } l.base.reset(); }))),
             ...FN_TYPES.slice(4).map((t) => mi(t, () => { S.funcType = t; l.base.reset(); }))]),
-          mi('TOOL', [{ l: 'STYLE', get sub() { return l.styleMenu(); } }, { l: 'COLOR', get sub() { return l.colorMenu(); } }]),
+          mi('TOOL', [{ l: 'STYLE', get sub() { return l.styleMenu(); } }]),
           mi('MODIFY', () => this.modify()),
           mi('DRAW', () => this.show())
         ]
@@ -4900,10 +5254,11 @@ const graphApp = {
   onSetup() { plotVer++; },
 
   // ---------- переход к графику ----------
-  show() {
+  show(any) {
     if (!vwOk()) fail('Range ERROR');
     const fns = [];
     mem.fn.forEach((fn, i) => { if (fn.sel && fnDefined(fn)) { fnGet(i); fns.push(i); } });
+    if (!fns.length && !any) fail('No item is\nselected');
     const old = this.g;
     this.g = { fns, st: 'view', menu: null, sketch: old ? old.sketch : [], shade: null, orig: { ...VW }, prev: null, tr: null, res: null, pick: null, ptr: null, input: null, note: null };
     this.mode = 'graph';
@@ -4913,6 +5268,7 @@ const graphApp = {
   key(k) {
     if (this.mode === 'list') {
       if (k.shift && k.id === 'F3' && !this.list.ed) { openVWindow(() => { plotVer++; }); return; }
+      if (k.shift && k.id === 'F6' && !this.list.ed) { this.show(true); return; }      // G⇔T — обратно на график
       this.list.key(k);
       return;
     }
@@ -4932,6 +5288,8 @@ const graphApp = {
       if (k.id === 'EXIT') { if (!s.menu.back()) s.menu = null; return; }
     }
     if (this.stateKey(k)) return;
+    if (k.shift && k.id === '5') { this.pickFn(s.fns, (i) => { this.toView(); fnFormat(i, () => { plotVer++; }); }); return; }
+    if (k.alpha && k.id === 'DEL') { const n = s.sketch.map((q) => q.t).lastIndexOf('mark'); if (n >= 0) s.sketch.splice(n, 1); return; }
     switch (k.id) {
       case 'LEFT': this.pan(-24, 0); break;
       case 'RIGHT': this.pan(24, 0); break;
@@ -4949,7 +5307,7 @@ const graphApp = {
   fkey(f) {
     const s = this.g;
     switch (f) {
-      case 0: this.startTrace('trace'); break;
+      case 0: if (s.st === 'trace') this.toView(); else this.startTrace('trace'); break;
       case 1: s.menu = new FMenu(this.zoomMenu()); break;
       case 2: openVWindow(() => { plotVer++; this.toView(); }); break;
       case 3: s.menu = new FMenu(this.sketchMenu()); break;
@@ -4994,7 +5352,7 @@ const graphApp = {
         done();
       }),
       mi('ORIGINAL', () => { this.keep(); Object.assign(VW, s.orig); done(); }),
-      mi('SQUARE', () => { this.keep(); const cy = (VW.ymin + VW.ymax) / 2, hh = xDot() * GA.h / 2; VW.ymin = r15(cy - hh); VW.ymax = r15(cy + hh); done(); }),
+      mi('SQUARE', () => { this.keep(); const cx = (VW.xmin + VW.xmax) / 2, hw = yDot() * GA.w / 2; VW.xmin = r15(cx - hw); VW.xmax = r15(cx + hw); done(); }),
       mi('ROUND', () => {
         this.keep();
         const rd = (lo, hi, n) => { const d = Number(((hi - lo) / n).toPrecision(2)), c = Math.round((lo + hi) / 2 / d) * d; return [r15(c - d * n / 2), r15(c + d * n / 2)]; };
@@ -5047,7 +5405,7 @@ const graphApp = {
   },
   moveTr(d) {
     const s = this.g, tr = s.tr;
-    if (tr.t !== undefined) tr.t = Math.max(VW.tmin, Math.min(VW.tmax, r15(tr.t + d * VW.tptch)));
+    if (tr.t !== undefined) tr.t = Math.max(Math.min(VW.tmin, VW.tmax), Math.min(Math.max(VW.tmin, VW.tmax), r15(tr.t + d * VW.tptch)));
     else if (tr.y !== undefined) { const dot = yDot(); tr.y = r15(VW.ymin + (Math.round((tr.y - VW.ymin) / dot) + d) * dot); }
     else {
       // шаг по точкам экрана: считаем от Xmin, чтобы не копилась погрешность (X=1, а не 0.999…)
@@ -5071,8 +5429,9 @@ const graphApp = {
     const arrowsTrace = () => {
       if (k.id === 'LEFT') { this.moveTr(-1); return true; }
       if (k.id === 'RIGHT') { this.moveTr(1); return true; }
-      if (startsNumber(k) && s.tr.x !== undefined) {
-        this.askNumber('X:', k, (v) => { s.tr.x = v; this.follow(); });
+      const xtt = k.id === 'XTT' && !k.shift && !k.alpha;
+      if ((startsNumber(k) || xtt) && s.tr.x !== undefined) {
+        this.askNumber('X:', xtt ? null : k, (v) => { s.tr.x = v; this.follow(); });
         return true;
       }
       return false;
@@ -5119,6 +5478,7 @@ const graphApp = {
           if (r.pts.length > 1) { r.i = Math.max(0, Math.min(r.pts.length - 1, r.i + (k.id === 'RIGHT' ? 1 : -1))); this.seeResult(); }
           return true;
         }
+        if (k.id === 'EXE' && r.label !== '∫dx') { const p = r.pts[r.i]; s.sketch.push({ t: 'mark', x: p.x, y: p.y }); return true; }
         return false;
       }
       case 'tangent': case 'normal':
@@ -5154,7 +5514,11 @@ const graphApp = {
               plotVer++;
             }
             this.toView();
-          } else if (s.st === 'plot') s.sketch.push({ t: 'pt', x: r15(x), y: r15(y) });
+          } else if (s.st === 'plot') {
+            const at = s.sketch.findIndex((q) => q.t === 'pt' && Math.abs(X2P(q.x) - s.ptr.px) < 2 && Math.abs(Y2P(q.y) - s.ptr.py) < 2);
+            if (at >= 0 && (s.plot === 'PlotOff' || s.plot === 'PlotChg')) s.sketch.splice(at, 1);
+            else if (at < 0 && s.plot !== 'PlotOff') s.sketch.push({ t: 'pt', x: r15(x), y: r15(y) });
+          }
           else if (s.st === 'line1' || s.st === 'circ1') { s.box = { x, y }; s.st = s.st === 'line1' ? 'line2' : 'circ2'; }
           else if (s.st === 'line2') { s.sketch.push({ t: 'seg', x1: r15(s.box.x), y1: r15(s.box.y), x2: r15(x), y2: r15(y) }); this.toView(); }
           else if (s.st === 'circ2') { s.sketch.push({ t: 'circ', x: r15(s.box.x), y: r15(s.box.y), r: Math.hypot(x - s.box.x, y - s.box.y) }); this.toView(); }
@@ -5177,7 +5541,8 @@ const graphApp = {
       for (const key in n) { const v = n[key]; if (Array.isArray(v)) v.forEach((q) => (Array.isArray(q) ? q.forEach(walk) : walk(q))); else if (v && typeof v === 'object' && key !== 'v') walk(v); }
     };
     for (const i of s.fns) { const fn = mem.fn[i]; walk(parse(rowTokens(fn.row))); if (fn.type === 'Param') walk(parse(rowTokens(fn.row2))); }
-    if (!names.size) { this.mode = 'list'; fail('No Variable'); }
+    const bad = !names.size ? 'Requires one\nvariable\nexpression.' : names.size > 5 ? 'Too Many\nVariables' : s.fns.some((i) => fnRel(mem.fn[i].type) !== '=') ? 'Invalid\ngraph type' : '';
+    if (bad) { this.mode = 'list'; fail(bad); }
     s.st = 'modify';
     s.mod = { vars: [...names].sort(), i: 0, step: 1 };
   },
@@ -5232,11 +5597,11 @@ const graphApp = {
         s.menu = null;
         this.askNumber('Y:', null, (y) => { const fq = fnGet(i).f; this.result('X-CAL', i, scanRoots((x) => fq(x) - y, lo(), hi()).map((x) => ({ x, y }))); });
       })),
-      mi('∫dx', () => this.pickFn(this.yFns(), (i) => {
+      mi('∫dx', [mi('∫dx', () => this.pickFn(this.yFns(), (i) => {
         s.menu = null; s.shade = null;
         s.tr = { k: s.fns.indexOf(i), x: r15(VW.xmin + Math.round(GA.w / 2) * xDot()) };
         s.st = 'intLo';
-      }))
+      }))])
     ];
   },
   follow2(x, y) {                      // показать точку, даже если она за экраном
@@ -5262,8 +5627,8 @@ const graphApp = {
       mi('Norm', () => this.pickFn(this.yFns(), (i) => { this.startTrace('normal'); s.tr = this.newTr(s.fns.indexOf(i)); })),
       mi('Inverse', () => this.pickFn(this.yFns(), (i) => { s.sketch.push({ t: 'inv', i }); s.menu = null; })),
       null,
-      mi('PLOT', () => { s.menu = null; s.st = 'plot'; s.ptr = { px: 192, py: 120 }; }),
-      mi('LINE', () => { s.menu = null; s.st = 'line1'; s.ptr = { px: 192, py: 120 }; }),
+      mi('PLOT', ['Plot', 'PlotOn', 'PlotOff', 'PlotChg'].map((t) => mi(t, () => { s.menu = null; s.st = 'plot'; s.plot = t; s.ptr = { px: 192, py: 120 }; }))),
+      mi('LINE', [null, mi('F-Line', () => { s.menu = null; s.st = 'line1'; s.ptr = { px: 192, py: 120 }; })]),
       mi('Circle', () => { s.menu = null; s.st = 'circ1'; s.ptr = { px: 192, py: 120 }; }),
       mi('Vertical', () => { s.menu = null; s.st = 'vline'; s.ptr = { px: 192, py: 120 }; }),
       mi('Horz', () => { s.menu = null; s.st = 'hline'; s.ptr = { px: 192, py: 120 }; })
@@ -5320,28 +5685,32 @@ const graphApp = {
   },
   pointer(px, py, color) { drawPointer(px, py, color); },
   // Подпись внизу: «X=…» слева, «Y=…» справа; строка выше — для пометок
-  coords(a, b, upper) {
+  coords(a, b, upper, side) {
     const off = S.coord === 'Off' && !this.g.input;
-    drawCoords(off ? null : a, off ? null : b, upper, !!this.g.menu);
+    drawCoords(off ? null : a, off ? null : b, upper, !!this.g.menu, side);
   },
-  caption(k, hilite) {
-    if (S.graphFunc === 'Off' && !hilite) return;
+  caption(k, hilite, dy) {
+    dy = dy || 0;
+    if (S.graphFunc === 'Off' && !hilite) return 0;
     const i = this.g.fns[k], fn = mem.fn[i];
     const lay = layRow(fn.row, 1, fn.math !== false, false);
     const h = Math.max(18, lay.a + lay.d + 2) * (fn.type === 'Param' ? 2 : 1);
     const head = fnLabel(i, fn.type, 0) + fnRel(fn.type);
     const w = head.length * 12 + lay.w + 8;
-    lcd.rect(1, GA.top + 1, Math.min(LW - 2, w + (fn.type === 'Param' ? 40 : 0)), h, hilite && UI.blink ? '#000' : '#fff');
+    lcd.rect(1, GA.top + 1 + dy, Math.min(LW - 2, w + (fn.type === 'Param' ? 40 : 0)), h, hilite && UI.blink ? '#000' : '#fff');
     const ink = hilite && UI.blink ? '#fff' : COLORS[fn.color];
-    const c = fnCaption(i, 4, GA.top + 2, ink, 0);
-    if (fn.type === 'Param') fnCaption(i, 4, GA.top + 2 + c.h, ink, 1);
+    const c = fnCaption(i, 4, GA.top + 2 + dy, ink, 0);
+    if (fn.type === 'Param') fnCaption(i, 4, GA.top + 2 + dy + c.h, ink, 1);
     if (hilite) UI.sawCursor = true;
+    return h;
   },
 
   draw() {
     if (this.mode === 'list') { this.list.draw(); return; }
     const s = this.g, g = lcd.g;
-    statusBar(stdTags());
+    const msg = { trace: '[EXE]:Show coordinates', tangent: 'Select run position', normal: 'Select run position', box2: 'Select range end point', modify: 'Use [◀]/[▶]keys, or input.' }[s.st]
+      || (s.st === 'result' && s.res.label !== '∫dx' ? '[EXE]:Show coordinates' : '');
+    if (msg) statusMsg(msg); else statusBar(stdTags());
     lcd.clip(0, GA.top, LW, LH - GA.top);
     drawAxes();
     if (s.shade) {
@@ -5367,7 +5736,7 @@ const graphApp = {
       else if (sk.t === 'circ') { g.ellipse(X2P(sk.x), Y2P(sk.y), Math.min(4000, sk.r / xDot()), Math.min(4000, sk.r / yDot()), 0, 0, Math.PI * 2); }
       else if (sk.t === 'pt' || sk.t === 'mark') { g.fillStyle = '#000'; g.fillRect(X2P(sk.x) - 1.5, Y2P(sk.y) - 1.5, 3, 3); }
       else if (sk.t === 'inv' && mem.fn[sk.i] && fnDefined(mem.fn[sk.i])) {
-        g.strokeStyle = COLORS[mem.fn[sk.i].color]; g.setLineDash([4, 3]);
+        g.strokeStyle = COLORS.Green;
         const fq = fnGet(sk.i).f;
         let pen = false;
         for (let n = 0; n <= 768; n++) {
@@ -5399,9 +5768,12 @@ const graphApp = {
       let upper = s.note;
       if (s.st === 'intLo') upper = 'LOWER';
       else if (s.st === 'intHi') upper = 'UPPER';
-      else if (!upper && tr.t !== undefined) upper = (fn.type === 'r=' ? 'θ=' : 'T=') + fmt(tr.t) + (fn.type === 'r=' ? '  r=' + fmt(p.r) : '');
+      else if (!upper && tr.t !== undefined) upper = fn.type === 'r=' ? null : 'T=' + fmt(tr.t);
       else if (!upper && S.deriv === 'On' && tr.x !== undefined) upper = 'dY/dX=' + fmt(snapNice(nDeriv(fnGet(s.fns[tr.k]).f, tr.x)));
-      if (!s.input) this.coords('X=' + fmt(p.x), 'Y=' + fmt(p.y), upper);
+      const sep = fnRel(fn.type) === '=' ? '=' : ':';
+      if (s.input) ;
+      else if (fn.type === 'r=') this.coords('r=' + fmt(p.r), 'θ=' + fmt(tr.t), upper);
+      else this.coords('X' + sep + fmt(p.x), 'Y' + sep + fmt(p.y), upper);
     } else if (s.st === 'modify') {
       const m = s.mod, rows = [...m.vars.map((n) => n + '=' + fmt((mem.vars[n] || RI(0)).v)), 'Step=' + fmt(m.step)];
       const first = Math.max(0, Math.min(m.i - 2, rows.length - 5));
@@ -5417,7 +5789,8 @@ const graphApp = {
       this.caption(s.fns.indexOf(s.pick.c[s.pick.i]), true);
     } else if (s.st === 'result') {
       const r = s.res, p = r.pts[r.i];
-      if (r.k >= 0) this.caption(r.k);
+      const h = r.k >= 0 ? this.caption(r.k) : 0;
+      if (r.j !== undefined && s.fns.includes(r.j)) this.caption(s.fns.indexOf(r.j), false, h);
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) this.pointer(X2P(p.x), Y2P(p.y), r.k >= 0 ? COLORS[mem.fn[s.fns[r.k]].color] : '#000');
       if (r.label === '∫dx') {
         this.coords(null, null, null);
@@ -5425,7 +5798,10 @@ const graphApp = {
         lcd.rect(1, y - 17, Math.max(lcd.miniW(t1, { px: 14 }), lcd.miniW(t2, { px: 14 })) + 6, 34, '#fff');
         lcd.mini(4, y - 16, t2, { px: 14 });
         lcd.mini(4, y + 1, t1, { px: 14 });
-      } else this.coords('X=' + fmt(p.x), 'Y=' + fmt(p.y), r.label);
+      } else {
+        if (r.label === 'ROOT' && S.deriv === 'On') { const d = fmt(snapNice(nDeriv(fnGet(s.fns[r.k]).f, p.x))); this.coords(null, null, 'dY/dX=' + d); }
+        this.coords('X=' + fmt(p.x), 'Y=' + fmt(p.y), r.label, true);
+      }
     } else if (s.ptr) {
       const { px, py } = s.ptr;
       if (s.st === 'box2') {
@@ -5492,7 +5868,7 @@ const tableApp = {
           mi('SELECT', () => l.select()),
           mi('DELETE', () => l.del()),
           mi('TYPE', [mi('Y=', () => { S.funcType = 'Y='; l.base.reset(); })]),
-          mi('TOOL', [{ l: 'STYLE', get sub() { return l.styleMenu(); } }, { l: 'COLOR', get sub() { return l.colorMenu(); } }]),
+          { l: 'STYLE', get sub() { return l.styleMenu(); } },
           mi('SET', () => this.setRange()),
           mi('TABLE', () => this.make())
         ]
@@ -5517,7 +5893,7 @@ const tableApp = {
     if (n > 999) fail('Memory ERROR');
     this.cols = [];
     mem.fn.forEach((fn, i) => { if (fn.sel && fnDefined(fn) && fnIsY(fn)) { fnGet(i); this.cols.push(i); } });
-    if (!this.cols.length) fail('No Variable');
+    if (!this.cols.length) fail('No item is\nselected');
     this.xs = Array.from({ length: n }, (_, k) => r15(start + k * step));
     this.r = 0; this.c = 0; this.top = 0; this.left = 0; this.field = null;
     this.mode = 'table';
@@ -5551,7 +5927,7 @@ const tableApp = {
     if (!vwOk()) fail('Range ERROR');
     const app = this;
     pushModal({
-      key(k) { if (k.id === 'EXIT' || k.id === 'AC') popModal(); },
+      key(k) { if (k.id === 'EXIT' || k.id === 'AC' || (k.shift && k.id === 'F6')) popModal(); else if (k.shift && k.id === 'F3') openVWindow(() => { plotVer++; }); },
       draw() {
         const g = lcd.g;
         lcd.rect(0, 23, LW, LH - 23, '#fff');
@@ -5570,13 +5946,14 @@ const tableApp = {
   },
 
   key(k) {
+    if (k.shift && k.id === 'F3' && !this.field && !this.list.ed) { openVWindow(() => { plotVer++; }); return; }
     if (this.mode === 'list') { this.list.key(k); return; }
     if (this.field) {
       this.field.key(k, (x) => { this.xs[this.r] = x.v; this.field = null; this.fill(); if (this.r + 1 < this.xs.length) this.r++; this.see(); }, () => { this.field = null; });
       return;
     }
     const f = fIndex(k);
-    if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
+    if (f >= 0) { if (k.shift) return; const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
     const nr = this.xs.length, nc = this.defs.length + 1;
     switch (k.id) {
       case 'UP': this.r = (this.r + nr - 1) % nr; break;
@@ -5614,10 +5991,10 @@ const tableApp = {
       for (let rr = 0; rr < 5; rr++) {
         const r = this.top + rr;
         if (r >= this.xs.length) break;
-        const v = this.value(r, ci), s = Number.isFinite(v) ? fmtFit(v, 5) : 'ERROR';
+        const v = this.value(r, ci), s = Number.isFinite(v) ? fmtFit(v, 6) : 'ERROR';
         const y = 48 + rr * 24, on = r === this.r && ci === this.c;
         if (on) lcd.rect(x + 1, y, CWD - 2, 24, HILITE);
-        lcd.text(x + CWD - 4 - [...s].length * 18, y, s, { color: on ? '#fff' : '#000' });
+        lcd.text(x + CWD - 3 - [...s].length * 15, y + 2, s, { h: 20, color: on ? '#fff' : ci ? COLORS[mem.fn[this.defs[ci - 1].i].color] : '#000' });      // шесть знаков в ячейке
       }
       if (vx) lcd.line(x + .5, 24, x + .5, 168, '#000', 1);
     });
@@ -5712,9 +6089,9 @@ function statLsq(A, y) {
 function statXY(xs, ys, fs) {
   if (!xs.length || xs.length !== ys.length || (fs && fs.length !== xs.length)) fail('Dimension ERROR');
   const ws = fs ? fs.slice() : xs.map(() => 1);
-  if (ws.some((w) => !(w >= 0))) fail('Ma ERROR');
+  if (ws.some((w) => !(w >= 0))) fail('Out of Domain');
   const n = statSum(ws, (w) => w);
-  if (!(n > 0)) fail('Ma ERROR');
+  if (!(n > 0)) fail('Not Enough Elements');
   return { xs, ys, ws, n };
 }
 
@@ -5955,12 +6332,12 @@ function statReg(kind, xs0, ys0, fs) {
 // Одна переменная: mode — как считать квартили ('Std' | 'OnData')
 function stat1(xs, fs, mode) {
   if (!xs.length || (fs && fs.length !== xs.length)) fail('Dimension ERROR');
-  if (fs && fs.some((f) => !(f >= 0))) fail('Ma ERROR');
+  if (fs && fs.some((f) => !(f >= 0))) fail('Out of Domain');
   const map = new Map();               // значение → частота
   xs.forEach((x, i) => { const f = fs ? fs[i] : 1; if (f > 0) map.set(x, (map.get(x) || 0) + f); });
   const pr = [...map.entries()].sort((a, b) => a[0] - b[0]);
   const n = statSum(pr, (p) => p[1]);
-  if (!(n > 0)) fail('Ma ERROR');
+  if (!(n > 0)) fail('Not Enough Elements');
   const sum = statSum(pr, (p) => p[0] * p[1]), sum2 = statSum(pr, (p) => p[0] * p[0] * p[1]), mean = sum / n;
   const dev = statSum(pr, (p) => p[1] * (p[0] - mean) ** 2);
   const last = pr[pr.length - 1][0];
@@ -6151,7 +6528,7 @@ function statReport(title, rows, menu, onExit) {
 // ────────── режим ──────────
 
 const SG_TYPES = ['Scatter', 'xyLine', 'NPPlot', 'Pie', 'Hist', 'MedBox', 'Bar', 'N-Dist', 'Broken'];   // NPPlot, Pie, N-Dist — в 81-stat2.js
-const SG_MARKS = ['□', '×', '•'];
+const SG_MARKS = ['□', '×', '■'];
 const SG_TWO = (t) => t === 'Scatter' || t === 'xyLine';      // диаграммы двух переменных
 const newStatGraph = (i) => ({ on: i === 0, type: 'Scatter', x: 1, y: 2, f: 0, mark: 0, disp: '%', color: ['Blue', 'Red', 'Green'][i] });
 const ST_X0 = 42, ST_CW = 85.5;        // редактор списков: ширина левой колонки и столбца
@@ -6172,7 +6549,7 @@ const statApp = {
     this.base = new FMenu(this.listMenu());
     this.menu = this.base;
     this.scr = 'list';
-    this.field = null;
+    this.field = null; this.name = false; this.ned = null; this.nmenu = null;
     this.fix();
   },
   setup() { return ['statWind', 'graphFunc', 'angle', 'coord', 'grid', 'axes', 'label', 'disp', 'q1q3']; },
@@ -6183,7 +6560,7 @@ const statApp = {
   // Список номер n числами; пустой — ошибка
   nums(n) {
     const a = mem.lists[n - 1];
-    if (!a || !a.length) fail('Dimension ERROR');
+    if (!a || !a.length) fail('No Data');
     return a.map((x) => x.v);
   },
   freq(f, len) {
@@ -6234,7 +6611,7 @@ const statApp = {
     return [
       mi('X', [mi('ax+b', () => run('lin')), mi('a+bx', () => run('lin2'))]),
       mi('Med', () => run('med')), mi('X' + G.SQ, () => run('quad')), mi('X^3', () => run('cubic')), mi('X^4', () => run('quart')),
-      mi('Log', () => run('log')), mi('Exp', [mi('ae^bx', () => run('exp')), mi('ab^x', () => run('abx'))]),
+      mi('Log', () => run('log')), mi('EXP', [mi('ae^bx', () => run('exp')), mi('ab^x', () => run('abx'))]),
       mi('Power', () => run('pow')), mi('Sin', () => run('sin')), mi('Logistic', () => run('logistic'))
     ];
   },
@@ -6263,7 +6640,7 @@ const statApp = {
     statAsk(['How Many Lists?:'], 1, 6, (h) => {
       const picks = [];
       const next = () => {
-        if (picks.length < h) { statAsk([picks.length ? 'Select Second List' : 'Select List', 'List No:'], 1, 26, (n) => { picks.push(n); next(); }); return; }
+        if (picks.length < h) { statAsk([h < 2 ? 'Select List' : ['Select Base List', 'Select Second List', 'Select Third List', 'Select Fourth List', 'Select Fifth List', 'Select Sixth List'][picks.length], 'List No:'], 1, 26, (n) => { if (picks.includes(n)) fail('Dimension ERROR'); picks.push(n); next(); }); return; }
         const ls = picks.map((n) => mem.lists[n - 1] || []);
         if (!ls[0].length || ls.some((l) => l.length !== ls[0].length)) fail('Dimension ERROR');
         const ord = ls[0].map((_, i) => i).sort((p, q) => dir * (ls[0][p].v - ls[0][q].v) || p - q);
@@ -6281,6 +6658,7 @@ const statApp = {
       else this.field.key(k, (x) => this.store(x), () => { this.field = null; });
       return;
     }
+    if (this.name) { this.nameKey(k); this.fix(); return; }
     if (st2SubKey(this, k)) { this.fix(); return; }
     const f = fIndex(k);
     if (f >= 0) {
@@ -6301,7 +6679,42 @@ const statApp = {
     }
     this.fix();
   },
+  // ---------- имя списка: формула для всего списка ({6,7,8} или List 1+List 2) ----------
+  nameKey(k) {
+    const ed = this.ned, f = fIndex(k);
+    if (f >= 0) {
+      if (k.shift) return;
+      const it = (this.nmenu || this.menu).press(f);
+      if (it && it.ins !== undefined) { if (!ed) this.ned = new MathEd(false); edInsert(this.ned, it.ins); } else if (it && it.fn && !ed) it.fn();
+      return;
+    }
+    if (k.id === 'OPTN') { this.nmenu = new FMenu(OPTN_RUN.slice(0, 1)); if (!ed) this.ned = new MathEd(false); return; }
+    if (ed) {
+      if (k.id === 'EXE') {
+        let v;
+        try { v = evalTokens(ed.tokens()); } catch (e) { if (e instanceof CalcError) edToError(ed, e); throw e; }
+        if (!isL(v)) fail('Syntax ERROR');
+        if (v.a.some(isCx)) fail('Complex Number In List');
+        mem.lists[this.col] = v.a.slice(0, 999);
+        this.ned = null; this.nmenu = null;
+      } else if (k.id === 'EXIT') { if (this.nmenu && !this.nmenu.back()) this.nmenu = null; else if (!this.nmenu) this.ned = null; }
+      else if (k.id === 'AC') { this.ned = null; this.nmenu = null; }
+      else if (!edNav(ed, k)) typeKey(ed, k);
+      return;
+    }
+    if (!k.shift && !k.alpha) {
+      if (k.id === 'LEFT') { this.col--; return; }
+      if (k.id === 'RIGHT') { this.col++; return; }
+      if (k.id === 'DOWN' || k.id === 'EXE') { this.name = false; this.sub = true; return; }
+      if (k.id === 'UP' || k.id === 'DEL') return;
+      if (k.id === 'EXIT') { this.menu.back(); return; }
+    }
+    const q = new MathEd(false);
+    if (typeKey(q, k)) this.ned = q;
+  },
+
   tap(x, y) {
+    if (this.name) { if (this.ned) return; this.name = false; }
     if (st2SubTap(this, x, y)) return;
     if (this.scr !== 'list' || this.field || y < 72 || y >= 168 || x < ST_X0) return;
     this.col = this.left + Math.min(3, Math.floor((x - ST_X0) / ST_CW));
@@ -6310,7 +6723,7 @@ const statApp = {
   },
 
   drawList() {
-    statusBar(stdTags());
+    statusBar(stdTags().slice(1));      // в Statistics на приборе нет значка Math
     this.fix();
     for (let r = 0; r < 6; r++) lcd.line(0, 47.5 + r * 24, LW, 47.5 + r * 24, '#555', 1);
     for (let c = 0; c < 4; c++) lcd.line(Math.round(ST_X0 + c * ST_CW) + 0.5, 24, Math.round(ST_X0 + c * ST_CW) + 0.5, 168, '#555', 1);
@@ -6318,20 +6731,23 @@ const statApp = {
     for (let r = 0; r < 4; r++) lcd.mini(ST_X0 - 5, 76 + r * 24, String(this.top + r + 1), { px: 15, align: 'r', max: ST_X0 - 8 });
     for (let c = 0; c < 4; c++) {
       const li = this.left + c, x = Math.round(ST_X0 + c * ST_CW), a = mem.lists[li] || [];
-      lcd.mini(x + ST_CW / 2, 28, 'List ' + (li + 1), { px: 15, align: 'c' });
+      const top = this.name && li === this.col;
+      if (top) lcd.rect(x + 1, 24, ST_CW - 1, 23, HILITE);
+      lcd.mini(x + ST_CW / 2, 28, 'List ' + (li + 1), { px: 15, align: 'c', color: top ? '#fff' : '#000' });
       st2SubDraw(this, li, x);
       for (let r = 0; r < 4; r++) {
-        const i = this.top + r, y = 72 + r * 24, on = li === this.col && i === this.row && !this.sub;
+        const i = this.top + r, y = 72 + r * 24, on = li === this.col && i === this.row && !this.sub && !this.name;
         if (on) lcd.rect(x + 1, y, ST_CW - 1, 23, HILITE);
         if (i < a.length) lcd.mini(x + ST_CW - 5, y + 4, fmtFit(a[i].v, 8), { px: 15, align: 'r', max: ST_CW - 9, color: on ? '#fff' : '#000' });
       }
     }
-    if (this.field) this.field.draw(2, 180, LW - 4);
+    if (this.ned) drawEd(this.ned, 2, 180, LW - 4);
+    else if (this.field) this.field.draw(2, 180, LW - 4);
     else {
       const a = this.list(this.col);
-      if (this.row < a.length && !this.sub) { const s = fmtNum(a[this.row].v); lcd.text(LW - 4 - [...s].length * 18, 168, s); }
+      if (this.row < a.length && !this.sub && !this.name) { const s = fmtNum(a[this.row].v); lcd.text(LW - 4 - [...s].length * 18, 168, s); }
     }
-    lcd.fmenu(this.menu.labels());
+    lcd.fmenu((this.nmenu || this.menu).labels());
   },
   draw() {
     if (this.scr === 'graph') this.drawGraph(); else this.drawList();
@@ -6341,7 +6757,7 @@ const statApp = {
   pickList(set) { statAsk(['Select List', 'List No:'], 1, 26, set); },
   graphSet() {
     let cur = 0;
-    const types = [...SG_TYPES.slice(0, 4), null, ...SG_TYPES.slice(4, 8), null, SG_TYPES[8]];
+    const types = [...SG_TYPES.slice(0, 4), null, ...SG_TYPES.slice(4)];
     statForm({
       rows: () => {
         const g = this.sg[cur];
@@ -6394,40 +6810,68 @@ const statApp = {
   },
 
   // ---------- расчёты ----------
-  show1(xs, fs) {
+  // back — вернуться к диаграмме (F6 DRAW), если расчёт вызван с неё
+  show1(xs, fs, back) {
     const s = stat1(xs, fs, S.q1q3);
     statReport('1-Variable', [
       [G.XBAR, s.mean], ['Σx', s.sum], ['Σx' + G.SQ, s.sum2], ['σx', s.sdP], ['sx', s.sdS], ['n', s.n],
-      ['minX', s.min], ['Q1', s.q1], ['Med', s.med], ['Q3', s.q3], ['maxX', s.max], ['Mod', s.mode], ['Mod:n', s.modeN], ['Mod:F', s.modeF]
-    ]);
+      ['minX', s.min], ['Q1', s.q1], ['Med', s.med], ['Q3', s.q3], ['maxX', s.max], ...(s.modes && s.modes.length ? s.modes : [s.mode]).map((m) => ['Mod', m]), ['Mod:n', s.modeN], ['Mod:F', s.modeF]
+    ], back ? this.drawMenu() : null);
   },
-  show2() {
-    const xs = this.nums(this.cs.x2), ys = this.nums(this.cs.y2);
+  drawMenu() { return [null, null, null, null, null, { l: 'DRAW', fn: () => popModal() }]; },
+  show2(g) {
+    const xs = g ? g.xs : this.nums(this.cs.x2), ys = g ? g.ys : this.nums(this.cs.y2);
     if (xs.length !== ys.length) fail('Dimension ERROR');
-    const s = stat2(xs, ys, this.freq(this.cs.f2, xs.length));
+    const s = stat2(xs, ys, g ? g.fs : this.freq(this.cs.f2, xs.length));
     statReport('2-Variable', [
       [G.XBAR, s.meanX], ['Σx', s.sumX], ['Σx' + G.SQ, s.sumX2], ['σx', s.sdPX], ['sx', s.sdSX], ['n', s.n],
       [G.YBAR, s.meanY], ['Σy', s.sumY], ['Σy' + G.SQ, s.sumY2], ['σy', s.sdPY], ['sy', s.sdSY], ['Σxy', s.sumXY],
       ['minX', s.minX], ['maxX', s.maxX], ['minY', s.minY], ['maxY', s.maxY]
-    ]);
+    ], g ? this.drawMenu() : null);
   },
   // Регрессия и экран результата. graph — диаграмма, поверх которой можно нарисовать линию (или null)
   regShow(kind, xs, ys, fs, graph) {
     const q = statReg(kind, xs, ys, fs);
     const copy = () => {
-      const i = mem.fn.findIndex((fn) => !fn.row.length && !fn.row2.length);
-      if (i < 0) fail('Memory ERROR');
+      // список Y1…Y20: ▲▼ — строка, EXE — записать и вернуться к результату. Начинаем со свободной строки
       const toks = S.angle !== 'Rad' && q.toksAny ? q.toksAny : q.toks;
-      Object.assign(mem.fn[i], { type: 'Y=', row: toks.slice(), row2: [], math: false, sel: true, style: 'Normal' });
-      fnTouch();
-      infoBox(['Formula copied', 'to Y' + (i + 1), '', 'Press:[EXIT]']);
+      const free = mem.fn.findIndex((fn) => !fn.row.length && !fn.row2.length);
+      pushModal({
+        sel: Math.max(0, free), top: 0,
+        key(k) {
+          if (k.id === 'UP') this.sel = Math.max(0, this.sel - 1);
+          else if (k.id === 'DOWN') this.sel = Math.min(19, this.sel + 1);
+          else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+          else if (k.id === 'EXE') {
+            Object.assign(mem.fn[this.sel], { type: 'Y=', row: toks.slice(), row2: [], math: false, sel: true, style: 'Normal' });
+            fnTouch();
+            popModal();
+          }
+        },
+        draw() {
+          this.top = Math.max(Math.min(this.top, this.sel), this.sel - 5);
+          lcd.rect(0, 23, LW, LH - 23, '#fff');
+          lcd.text(0, 24, 'Graph Func   :' + S.funcType);
+          for (let r = 0; r < 6; r++) {
+            const i = this.top + r, fn = mem.fn[i], y = 48 + r * 24, on = i === this.sel, own = COLORS[fn.color], ink = on ? '#fff' : own;
+            if (on) lcd.rect(0, y, LW, 24, own);
+            const head = fnLabel(i, fn.type, 0) + (fn.row.length ? fnRel(fn.type) : ':');
+            lcd.text(0, y, head, { color: ink });
+            if (!fn.row.length) continue;
+            const lay = layRow(fn.row, fn.math !== false ? 1 : 0, fn.math !== false, false);
+            lcd.clip(head.length * 18, y, LW - head.length * 18, 24);
+            drawLay(lay, head.length * 18, y + 12, ink);
+            lcd.unclip();
+          }
+        }
+      });
     };
     const draw = () => {
       popModal();
       this.gr.regs.push({ f: q.f, color: graph.cfg.color === 'Red' ? 'Blue' : 'Red' });
-      this.gr.menu.reset();
+      if (kind === 'sin') { S.angle = 'Rad'; fnTouch(); }       // график синуса включает радианы
     };
-    statReport(q.title, [...q.rows, [q.formula]], [null, null, null, null, { l: 'COPY', fn: copy }, graph ? { l: 'DRAW', fn: draw } : null]);
+    statReport(q.title, [...q.rows, [q.formula]], graph ? [null, null, null, null, { l: 'COPY', fn: copy }, { l: 'DRAW', fn: draw }] : [null, null, null, null, null, { l: 'COPY', fn: copy }]);
   },
 
   // ---------- распределения ----------
@@ -6502,6 +6946,8 @@ const statApp = {
     let k = 0;
     const next = () => {
       if (k >= ids.length) {
+        // столбчатая и круговая диаграммы с другими не рисуются
+        if (gs.some((g) => (g.kind === 'bar' || g.kind === 'pie') && gs.some((q) => q.kind !== g.kind))) fail('Condition ERROR');
         this.gr = { gs: st2PieOnly(gs), regs: [], st: 'view', tr: null, menu: null };
         this.gr.menu = new FMenu(this.graphMenu());
         this.scr = 'graph';
@@ -6514,18 +6960,35 @@ const statApp = {
       if (g.kind !== 'hist' && g.kind !== 'broken') { gs.push(g); next(); return; }
       const used = g.xs.filter((_, i) => !g.fs || g.fs[i] > 0);
       const iv = statBinsDefault(used.length ? used : g.xs);
-      statForm({
-        title: 'Set Interval', col: 6, indent: true,
-        rows: () => [
-          { label: 'Start', value: fmtFit(iv.start, 12), num: (v) => { iv.start = v; } },
-          { label: 'Width', value: fmtFit(iv.width, 12), num: (v) => { if (!(v > 0)) fail('Ma ERROR'); iv.width = v; } }
-        ],
-        onDone: () => {
-          g.bins = statBins(g.xs, g.fs, iv.start, iv.width);
-          g.start = iv.start; g.width = iv.width;
-          popModal();
-          gs.push(g);
-          next();
+      // окно поверх списка: Start, Width; EXE без ввода строит диаграмму
+      pushModal({
+        lock: true, sel: 0, field: null,
+        key(k) {
+          if (this.field) {
+            this.field.key(k, (x) => {
+              if (this.sel === 0) iv.start = x.v; else { if (!(x.v > 0)) fail('Ma ERROR'); iv.width = x.v; }
+              this.field = null; this.sel = 1;
+            }, () => { this.field = null; });
+          } else if (k.id === 'UP' || k.id === 'DOWN') this.sel = 1 - this.sel;
+          else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+          else if (k.id === 'EXE') {
+            g.bins = statBins(g.xs, g.fs, iv.start, iv.width);
+            g.start = iv.start; g.width = iv.width;
+            popModal();
+            gs.push(g);
+            next();
+          } else if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
+        },
+        draw() {
+          lcd.rect(20, 50, 344, 124, '#fff'); lcd.frame(20, 50, 344, 124, '#0000a0', 3);
+          lcd.text(30, 60, 'Histogram Setting', { color: TITLE });
+          [['Start:', iv.start], ['Width:', iv.width]].forEach(([l, v], i) => {
+            const y = 88 + i * 26, on = i === this.sel;
+            lcd.text(30, y, l);
+            if (on && this.field) this.field.draw(140, y + 12, 214);
+            else lcd.text(140, y, fmtFit(v, 11), on ? { inv: true } : undefined);
+          });
+          lcd.text(30, 142, 'Draw:[EXE]');
         }
       });
     };
@@ -6533,9 +6996,9 @@ const statApp = {
   },
   graphMenu() {
     const two = this.gr.gs.find((g) => g.kind === 'xy');
-    if (two) return [mi('CALC', this.regMenu((kind) => this.regShow(kind, two.xs, two.ys, two.fs, two)))];
+    if (two) return [mi('CALC', [mi('2-VAR', () => this.show2(two)), ...this.regMenu((kind) => this.regShow(kind, two.xs, two.ys, two.fs, two))])];
     const one = this.gr.gs.find((g) => g.kind !== 'bar' && g.kind !== 'pie');
-    return one ? [mi('1-VAR', () => this.show1(one.xs, one.fs))] : [];
+    return one ? [mi('1-VAR', () => this.show1(one.xs, one.fs, true))] : [];
   },
   // Окно просмотра по данным
   autoWin() {
@@ -6618,7 +7081,7 @@ const statApp = {
 
   drawGraph() {
     const s = this.gr, g = lcd.g;
-    statusBar(stdTags());
+    statusBar(stdTags().slice(1));
     lcd.clip(0, GA.top, LW, LH - GA.top);
     if (!s.gs.some((q) => q.kind === 'pie')) drawAxes();
     const boxes = s.gs.filter((q) => q.kind === 'box');
@@ -6638,7 +7101,7 @@ const statApp = {
           if (px < -5 || px > LW + 5 || py < GA.top - 5 || py > GA.bottom + 5) return;
           if (q.cfg.mark === 0) { g.lineWidth = 1.3; g.strokeRect(px - 2.5, py - 2.5, 5, 5); }
           else if (q.cfg.mark === 1) { g.lineWidth = 1.4; g.beginPath(); g.moveTo(px - 3, py - 3); g.lineTo(px + 3, py + 3); g.moveTo(px + 3, py - 3); g.lineTo(px - 3, py + 3); g.stroke(); }
-          else { g.beginPath(); g.arc(px, py, 1.8, 0, Math.PI * 2); g.fill(); }
+          else g.fillRect(px - 3, py - 3, 6, 6);
         });
       } else if (q.kind === 'hist') {
         q.bins.forEach((c, i) => {
@@ -6652,6 +7115,7 @@ const statApp = {
         q.bins.forEach((c, i) => g.lineTo(clampP(X2P(q.start + (i + 0.5) * q.width)), clampP(Y2P(c))));
         g.lineTo(clampP(X2P(q.start + (q.bins.length + 0.5) * q.width)), zeroY);
         g.stroke();
+        q.bins.forEach((c, i) => g.fillRect(clampP(X2P(q.start + (i + 0.5) * q.width)) - 2.5, clampP(Y2P(c)) - 2.5, 5, 5));
       } else if (q.kind === 'bar') {
         q.xs.forEach((v, i) => {
           const xa = clampP(X2P(i + 0.7)), xb = clampP(X2P(i + 1.3)), yt = clampP(Y2P(v));
@@ -6690,7 +7154,7 @@ const statApp = {
   reset() {
     this.sg = [newStatGraph(0), newStatGraph(1), newStatGraph(2)];
     this.cs = { x1: 1, f1: 0, x2: 1, y2: 2, f2: 0 };
-    Object.assign(this, { col: 0, row: 0, left: 0, top: 0, field: null, scr: 'list', gr: null });
+    Object.assign(this, { col: 0, row: 0, left: 0, top: 0, field: null, scr: 'list', gr: null, name: false, ned: null, nmenu: null });
     st2Reset();
   },
   save() { return { sg: this.sg, cs: this.cs, col: this.col, row: this.row }; },
@@ -7149,7 +7613,7 @@ const st2Defaults = () => ({
   invb: { area: 0, n: 0, p: 0 }, invp: { area: 0, mu: 0 },
   z1: { data: 'Variable', alt: '≠', mu0: 0, s: 1, m: 0, n: 0, l: 1, f: 0 },
   z2: { data: 'Variable', alt: '≠', s1: 1, s2: 1, m1: 0, n1: 0, m2: 0, n2: 0, l1: 1, l2: 2, f1: 0, f2: 0 },
-  zp1: { alt: '≠', p0: 0.5, x: 0, n: 0 },
+  zp1: { alt: '≠', p0: 0, x: 0, n: 0 },
   zp2: { alt: '≠', x1: 0, n1: 0, x2: 0, n2: 0 },
   t1: { data: 'Variable', alt: '≠', mu0: 0, m: 0, sx: 0, n: 0, l: 1, f: 0 },
   t2: { data: 'Variable', alt: '≠', m1: 0, sx1: 0, n1: 0, m2: 0, sx2: 0, n2: 0, pooled: 'Off', l1: 1, l2: 2, f1: 0, f2: 0 },
@@ -7232,7 +7696,7 @@ const st2Mat = (name) => {
 };
 const ST2_XB = G.XBAR, ST2_CHI2 = 'χ' + G.SQ;
 
-// ────────── DIST: t, χ², F, GEO, H.GEO, InvB, InvP ──────────
+// ────────── DIST: t, χ², F, GEO, HYPRGEO, InvB, InvP ──────────
 function st2Dist(app, id) {
   const d = st2P[id], r = st2Rows(app, d);
   const data = r.fixed('Data', 'Variable');
@@ -7273,7 +7737,7 @@ function st2DistMenu(app) {
     mi('BINOMIAL', [mi('Bpd', old('bpd')), mi('Bcd', old('bcd')), mi('InvB', neu('invb'))]),
     mi('POISSON', [mi('Ppd', old('ppd')), mi('Pcd', old('pcd')), mi('InvP', neu('invp'))]),
     mi('GEO', [mi('Gpd', neu('gpd')), mi('Gcd', neu('gcd')), mi('InvG', neu('invg'))]),
-    mi('H.GEO', [mi('Hpd', neu('hpd')), mi('Hcd', neu('hcd')), mi('InvH', neu('invh'))])
+    mi('HYPRGEO', [mi('Hpd', neu('hpd')), mi('Hcd', neu('hcd')), mi('InvH', neu('invh'))])
   ];
 }
 
@@ -7391,7 +7855,7 @@ function st2TestMenu(app) {
 function st2Intr(app, id) {
   const d = st2P[id], r = st2Rows(app, d);
   const cl = () => r.num('C-Level', 'c', (v) => v > 0 && v < 100);
-  const LR = (q) => [['Left', q.lo], ['Right', q.hi]];
+  const LR = (q) => [['Lower', q.lo], ['Upper', q.hi]];
   switch (id) {
     case 'zi1':
       st2Form('1-Sample ZInterval', () => [r.data(), cl(), r.num('σ', 's', ST2_POS), ...st2SrcRows(r, d, false, false)], () => {
@@ -7494,7 +7958,7 @@ function st2Draw(q) {
       if (px < -5 || px > LW + 5 || py < GA.top - 5 || py > GA.bottom + 5) return;
       if (q.cfg.mark === 0) { g.lineWidth = 1.3; g.strokeRect(px - 2.5, py - 2.5, 5, 5); }
       else if (q.cfg.mark === 1) { g.lineWidth = 1.4; g.beginPath(); g.moveTo(px - 3, py - 3); g.lineTo(px + 3, py + 3); g.moveTo(px + 3, py - 3); g.lineTo(px - 3, py + 3); g.stroke(); }
-      else { g.beginPath(); g.arc(px, py, 1.8, 0, Math.PI * 2); g.fill(); }
+      else g.fillRect(px - 3, py - 3, 6, 6);
     });
     return true;
   }
@@ -7546,6 +8010,7 @@ function st2SubKey(app, k) {
     return false;
   }
   const ed = app.subEd;
+  if (!ed && k.id === 'UP' && !k.shift && !k.alpha) { app.sub = false; app.name = true; return true; }
   if (ed) {                             // идёт ввод подписи
     if (k.id === 'EXE') { mem.listSub[app.col] = ed.join('').trim(); app.subEd = null; }
     else if (k.id === 'EXIT' || k.id === 'AC') app.subEd = null;
@@ -7801,6 +8266,8 @@ function recGraph(tb, kind, useSum) {
     return { k, f, color: COLORS[REC_COLORS[k]], x: recData.str[k], path: [[recData.str[k], 0]] };
   });
   const orig = { ...VW };
+  tb.last = [kind, useSum];
+  let wi = 0;                          // какая последовательность шагает в WEB-GPH
   pushModal({
     menu: null, tr: null,
     auto() {
@@ -7840,6 +8307,7 @@ function recGraph(tb, kind, useSum) {
         if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
         if (k.id === 'EXIT') { this.menu = null; return; }
       }
+      if (f === 5 && k.shift) { popModal(); return; }
       if (f === 0) { if (kind !== 'web' && series.length) { this.menu = null; this.tr = this.tr ? null : { s: 0, r: 0 }; } return; }
       if (f === 1) { this.menu = this.zoomMenu(); return; }
       if (f === 2) { openVWindow(); return; }
@@ -7856,11 +8324,13 @@ function recGraph(tb, kind, useSum) {
         return;
       }
       switch (k.id) {
-        case 'EXE': if (kind === 'web') webs.forEach(recWebStep); break;
+        case 'EXE': if (kind === 'web') recWebStep(webs[wi]); break;
         case 'LEFT': vwPan(-24, 0); break;
         case 'RIGHT': vwPan(24, 0); break;
-        case 'UP': vwPan(0, 24); break;
-        case 'DOWN': vwPan(0, -24); break;
+        case 'UP': case 'DOWN':
+          if (webs.length > 1) wi = (wi + (k.id === 'UP' ? webs.length - 1 : 1)) % webs.length;
+          else vwPan(0, k.id === 'UP' ? 24 : -24);
+          break;
         case 'ADD': vwZoom(2, 2); break;
         case 'SUB': vwZoom(0.5, 0.5); break;
         case 'EXIT': case 'AC': popModal(); break;
@@ -7869,6 +8339,7 @@ function recGraph(tb, kind, useSum) {
     },
     draw() {
       const g = lcd.g;
+      if (kind === 'web') statusMsg('Press [EXE]');
       lcd.rect(0, 23, LW, LH - 23, '#fff');
       lcd.clip(0, GA.top, LW, LH - GA.top);
       drawAxes();
@@ -7880,7 +8351,7 @@ function recGraph(tb, kind, useSum) {
           g.beginPath(); g.moveTo(X2P(P2X(0)), clampP(Y2P(P2X(0)))); g.lineTo(X2P(P2X(LW)), clampP(Y2P(P2X(LW)))); g.stroke();   // y = x
           for (const w of webs) {
             strokePts(sampleY(w.f), w.color, 'Normal');
-            strokePts(w.path.map((p) => [clampP(X2P(p[0])), clampP(Y2P(p[1]))]), w.color, 'Thin');
+            strokePts(w.path.map((p) => [clampP(X2P(p[0])), clampP(Y2P(p[1]))]), COLORS.Magenta, 'Thin');
           }
         } else {
           for (const s of series) {
@@ -7898,7 +8369,7 @@ function recGraph(tb, kind, useSum) {
         if (Number.isFinite(p[1])) drawPointer(X2P(p[0]), Y2P(p[1]), s.color);
         if (S.coord !== 'Off') drawCoords('n=' + fmt(p[0]), s.label + '=' + fmt(p[1]), null, !!this.menu);
       } else if (kind === 'web' && webs.length) {
-        const w = webs[0], p = w.path[w.path.length - 1];
+        const w = webs[wi], p = w.path[w.path.length - 1];
         drawPointer(X2P(p[0]), Y2P(p[1]), w.color);
         if (S.coord !== 'Off') drawCoords('X=' + fmt(p[0]), 'Y=' + fmt(p[1]), null, !!this.menu);
       }
@@ -7929,8 +8400,8 @@ const recurApp = {
   fs() { return recData.f[recData.type]; },
   insMenu() {
     const items = [mi('n', 'n')];
-    if (recData.type !== 'an') REC_AN.forEach((t) => items.push(mi(t, t)));
-    if (recData.type === 'an+2') REC_AN1.forEach((t) => items.push(mi(t, t)));
+    // у aₙ₊₂ рядом с каждым членом стоит следующий: F2 — aₙ, F3 — aₙ₊₁
+    if (recData.type !== 'an') REC_AN.forEach((t, i) => { items.push(mi(t, t)); if (recData.type === 'an+2') items.push(mi(REC_AN1[i], REC_AN1[i])); });
     return items;
   },
 
@@ -7940,12 +8411,13 @@ const recurApp = {
     this.ed = new MathEd(S.io === 'Math');
     if (keep && (this.ed.math || q.row.every((t) => typeof t === 'string'))) this.ed.set(q.row, atStart);
     this.ed.sx = 0;
+    this.menu = new FMenu(this.insMenu()); this.menuKind = 'ins';       // при вводе на F1–F6 сразу n, aₙ, bₙ…
   },
   stopEdit() { this.ed = null; this.menu = this.base; this.menuKind = 'base'; this.base.reset(); },
   commit() {
     const q = this.fs()[this.cur], ed = this.ed;
     if (ed.empty) { this.stopEdit(); return; }
-    parse(recTokens(ed.tokens()));     // при ошибке — Syntax ERROR, остаёмся в редакторе
+    edParse(ed, recTokens);     // при ошибке — Syntax ERROR, остаёмся в редакторе
     if (!q.row.length) q.sel = true;
     q.row = ed.get();
     q.math = ed.math;
@@ -7967,7 +8439,7 @@ const recurApp = {
     const fs = this.fs();
     const toks = fs.map((q) => (q.row.length ? rowTokens(q.row) : null));
     const shown = [0, 1, 2].filter((k) => toks[k] && fs[k].sel);
-    if (!shown.length) fail('No Variable');
+    if (!shown.length) fail('No item is\nselected');
     const res = recTable(recData.type, toks, { start: recData.start, end: recData.end, first: recData.first, init: recData.init });
     const cols = [{ head: REC_INDEX[recData.type], vals: res.n, color: '#000' }];
     for (const k of shown) {
@@ -8011,16 +8483,15 @@ const recurApp = {
     if (ed) {
       if (f >= 0) {
         if (k.shift) return;
-        if (this.menuKind !== 'base') { const it = this.menu.press(f); if (it && it.ins !== undefined) edInsert(ed, it.ins); return; }
-        // во время ввода из основного меню работает только вставка (F4 и её подменю)
-        if (f === 3 || this.base.depth > 1) { const it = this.base.press(f); if (it && it.ins !== undefined) edInsert(ed, it.ins); }
+        const it = this.menu.press(f);
+        if (it && it.ins !== undefined) edInsert(ed, it.ins);
         return;
       }
       switch (k.id) {
         case 'EXE': this.commit(); return;
         case 'EXIT':
-          if (this.menuKind !== 'base') { if (!this.menu.back()) { this.menu = this.base; this.menuKind = 'base'; } }
-          else if (!this.base.back()) this.stopEdit();
+          if (this.menuKind === 'optn') { if (!this.menu.back()) { this.menu = new FMenu(this.insMenu()); this.menuKind = 'ins'; } }
+          else this.stopEdit();
           return;
         case 'AC': if (ed.empty) this.stopEdit(); else ed.clear(); return;
         case 'OPTN': this.menu = new FMenu(FN_OPTN); this.menuKind = 'optn'; return;
@@ -8060,7 +8531,11 @@ const recurApp = {
 
   tkey(k) {
     const tb = this.tb, f = fIndex(k);
-    if (f >= 0) { if (!k.shift) { const it = this.tmenu.press(f); if (it && it.fn) it.fn(); } return; }
+    if (f >= 0) {
+      if (k.shift && f === 5 && tb.last) recGraph(tb, ...tb.last);           // SHIFT F6 — таблица ⇔ график
+      else if (!k.shift) { const it = this.tmenu.press(f); if (it && it.fn) it.fn(); }
+      return;
+    }
     const nr = tb.cols[0].vals.length, nc = tb.cols.length;
     switch (k.id) {
       case 'UP': tb.r = (tb.r + nr - 1) % nr; break;
@@ -8082,7 +8557,16 @@ const recurApp = {
   // ---------- рисование ----------
   draw() {
     statusBar(stdTags());
-    if (this.mode === 'table') this.drawTable(); else this.drawList();
+    if (this.mode === 'table') this.drawTable();
+    else if (!this.ed && this.base.depth > 1 && this.base.top.items.length === 3) this.drawType();
+    else this.drawList();
+  },
+  // F3(TYPE): список видов
+  drawType() {
+    const A = recLabel(0, 'an'), A1 = recLabel(0, 'an+1'), A2 = recLabel(0, 'an+2');
+    lcd.text(0, 24, 'Select Type');
+    [`F1:${A}=An+B`, `F2:${A1}=A${A}+Bn+C`, `F3:${A2}=A${A1}+B${A}+··`].forEach((s, i) => lcd.text(0, 72 + i * 24, s));
+    lcd.fmenu(this.menu.labels());
   },
   drawList() {
     lcd.text(0, 24, 'Recursion');
@@ -8268,7 +8752,7 @@ function conProps(q) {
       const c = Math.sqrt(Math.abs(a * a - b * b)), wide = a >= b;
       return {
         FOCUS: (c === 0 ? [0] : [-c, c]).map((d) => (wide ? P(h + d, k) : P(h, k + d))),
-        VERTEX: wide ? [P(h - a, k), P(h + a, k)] : [P(h, k - b), P(h, k + b)],
+        VERTEX: wide ? [P(h - a, k), P(h + a, k), P(h, k - b), P(h, k + b)] : [P(h, k - b), P(h, k + b), P(h - a, k), P(h + a, k)],
         CENTER: [P(h, k)], e: conClean(c / Math.max(a, b)),
         XICEPT: pm(1 - (k / b) ** 2).map((d) => P(h + a * d, 0)), YICEPT: pm(1 - (h / a) ** 2).map((d) => P(0, k + b * d))
       };
@@ -8359,7 +8843,7 @@ function conLineEq(ln) {
 // Пункты G-Solv по виду кривой: [надпись, ключ в conProps, что это: 'pts' | 'val' | 'line' | 'lines']
 function conSolvItems(kind) {
   if (kind === 'parabX' || kind === 'parabY') {
-    return [['FOCUS', 'FOCUS', 'pts'], ['VERTEX', 'VERTEX', 'pts'], ['LENGTH', 'LENGTH', 'val'], ['e', 'e', 'val'], ['DIRECTX', 'DIRECTX', 'line'],
+    return [['FOCUS', 'FOCUS', 'pts'], ['VERTEX', 'VERTEX', 'pts'], ['DIRECTX', 'DIRECTX', 'line'], ['e', 'e', 'val'], ['LENGTH', 'LENGTH', 'val'],
       ['SYMMETRY', 'SYMMETRY', 'line'], ['X-ICEPT', 'XICEPT', 'pts'], ['Y-ICEPT', 'YICEPT', 'pts']];
   }
   if (kind === 'circle') return [['CENTER', 'CENTER', 'pts'], ['RADIUS', 'RADIUS', 'val'], ['X-ICEPT', 'XICEPT', 'pts'], ['Y-ICEPT', 'YICEPT', 'pts']];
@@ -8372,7 +8856,7 @@ function conSolvItems(kind) {
 // ---------- режим ----------
 const conicApp = {
   page: 'list',                        // 'list' — выбор вида, 'coef' — коэффициенты, 'graph' — график
-  sel: 0, off: 0, row: 0, field: null, vals: {}, g: null,
+  sel: 0, off: 0, row: 0, field: null, vals: {}, g: null, color: 'Blue',
 
   enter() { this.page = 'list'; this.field = null; this.fix(); },
   fix() {
@@ -8381,10 +8865,37 @@ const conicApp = {
       for (const n of f.coefs) if (!Number.isFinite(v[n])) v[n] = 0;
     }
   },
-  setup() { return ['angle', 'coord', 'grid', 'axes', 'label', 'disp']; },
+  setup() { return ['graphFunc', 'angle', 'coord', 'grid', 'axes', 'label', 'disp']; },
   form() { return CON_FORMS[this.sel]; },
 
+  // SHIFT 5 (FORMAT): цвет графика
+  format() {
+    const app = this, n = COLOR_NAMES.length;
+    pushModal({
+      lock: true, sel: Math.max(0, COLOR_NAMES.indexOf(this.color)),
+      key(k) {
+        const d = isDigit(k.id) && !k.shift && !k.alpha ? Number(k.id) : 0;
+        if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
+        else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
+        else if (d >= 1 && d <= n) { app.color = COLOR_NAMES[d - 1]; popModal(); }
+        else if (k.id === 'EXE') { app.color = COLOR_NAMES[this.sel]; popModal(); }
+        else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+      },
+      draw() {
+        lcd.rect(28, 40, 328, 140, '#fff'); lcd.frame(28, 40, 328, 140, '#0000a0', 3);
+        lcd.text(36, 48, 'Color', { color: TITLE });
+        COLOR_NAMES.forEach((c, j) => {
+          const x = j < 4 ? 32 : 198, y = 74 + (j % 4) * 24, on = j === this.sel;
+          if (on) lcd.rect(x, y, 130, 24, HILITE);
+          lcd.text(x + 2, y + 2, (j + 1) + ':' + c, { h: 19, color: on ? '#fff' : '#000' });
+          lcd.rect(x + 132, y + 3, 22, 18, COLORS[c]);
+        });
+      }
+    });
+  },
+
   key(k) {
+    if (k.shift && k.id === '5' && !this.field && !(this.g && this.g.input)) { this.format(); return; }
     if (this.page === 'list') this.keyList(k);
     else if (this.page === 'coef') this.keyCoef(k);
     else this.keyGraph(k);
@@ -8397,33 +8908,47 @@ const conicApp = {
     else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
     else if (k.id === 'EXE') { this.fix(); this.page = 'coef'; this.row = 0; this.field = null; }
   },
+  // Маленький рисунок кривой: оси и сама кривая
+  pic(id, x, y) {
+    const g = lcd.g, w = 40, h = 28, cx = x + w / 2, cy = y + h / 2;
+    const PIC = {
+      px1: { A: 0.6, K: 0, H: -1.2 }, px2: { A: 0.6, B: 0, C: -1.2 }, py1: { A: 0.6, H: 0, K: -1 }, py2: { A: 0.6, B: 0, C: -1 },
+      c1: { H: 0, K: 0, R: 1.5 }, c2: { A: 1, B: 0, C: 0, D: -2.25 }, e: { A: 2.2, B: 1.3, H: 0, K: 0 },
+      hx: { A: 1, B: 0.8, H: 0, K: 0 }, hy: { A: 0.7, B: 1, H: 0, K: 0 }
+    };
+    lcd.rect(x, y, w, h, '#fff'); lcd.frame(x, y, w, h, '#0000c0', 1);
+    lcd.clip(x + 1, y + 1, w - 2, h - 2);
+    lcd.line(x, cy, x + w, cy, '#888', 1); lcd.line(cx, y, cx, y + h, '#888', 1);
+    g.strokeStyle = '#0000c0'; g.lineWidth = 1.5; g.setLineDash([]);
+    for (const path of conPaths(conCurve(id, PIC[id]), { x0: -3, x1: 3, y0: -2.1, y1: 2.1 })) {
+      g.beginPath();
+      path.forEach(([u, v], i) => { const px = cx + u * 6.7, py = cy - v * 6.7; if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+      g.stroke();
+    }
+    lcd.unclip();
+  },
+  // Три целые строки одинаковой высоты под заголовком
   drawList() {
     statusBar(stdTags());
-    const rows = [];
-    let y = 0;
-    for (const f of CON_FORMS) {
-      const lay = layStatic(f.row), a = Math.max(12, lay.a), d = Math.max(12, lay.d);
-      const h = Math.ceil(a + d) + 4;
-      rows.push({ f, lay, a, h, y });
-      y += h;
+    const n = CON_FORMS.length;
+    this.off = Math.max(0, Math.min(n - 3, Math.max(Math.min(this.off, this.sel), this.sel - 2)));
+    lcd.text(0, 24, 'Select Equation', { color: TITLE });
+    for (let r = 0; r < 3; r++) {
+      const i = this.off + r, f = CON_FORMS[i], y = 48 + r * 48, on = i === this.sel;
+      // длинные и высокие записи (с дробями) ужимаются так, чтобы строка была видна целиком
+      const lay = layStatic(f.row), h = lay.a + lay.d, q = Math.min(1, (LW - 76) / lay.w, 40 / h), g = lcd.g;
+      if (on) lcd.rect(0, y, LW, 48, HILITE);
+      g.save();
+      g.translate(4, y + 24 + (lay.a - lay.d) / 2 * q);
+      g.scale(q, q);
+      drawLay(lay, 0, 0, on ? '#fff' : '#0000c0');
+      g.restore();
+      this.pic(f.id, LW - 64, y + 10);
+      lcd.log.push(f.text);
     }
-    const vh = LH - 24, cur = rows[this.sel];
-    if (cur.y + cur.h > this.off + vh) this.off = cur.y + cur.h - vh;
-    if (cur.y < this.off) this.off = cur.y;
-    lcd.clip(0, 24, LW, vh);
-    rows.forEach((r, i) => {
-      const ry = 24 + r.y - this.off;
-      if (ry + r.h < 24 || ry > LH) return;
-      const on = i === this.sel;
-      if (on) lcd.rect(0, ry, LW, r.h, HILITE);
-      drawLay(r.lay, 4, ry + 2 + r.a, on ? '#fff' : '#000');
-      lcd.log.push(r.f.text);
-    });
-    lcd.unclip();
-    // стрелки «есть ещё»: белые, если попадают на выделенную строку
-    const over = (py) => py >= 24 + cur.y - this.off && py < 24 + cur.y + cur.h - this.off;
-    if (this.off > 0) lcd.glyph('▲', LW - 9, 34, 12, over(34) ? '#fff' : '#000');
-    if (this.off + vh < y) lcd.glyph('▼', LW - 9, LH - 10, 12, over(LH - 10) ? '#fff' : '#000');
+    if (this.off > 0) lcd.glyph('▲', LW - 10, 58, 14, this.sel === this.off ? '#fff' : '#e000e0');
+    if (this.off + 3 < n) lcd.glyph('▼', LW - 10, 182, 14, this.sel === this.off + 2 ? '#fff' : '#e000e0');
+    lcd.fmenu([{ l: 'RECT', k: 'cmd' }]);
   },
 
   // ---------- коэффициенты ----------
@@ -8609,11 +9134,11 @@ const conicApp = {
   // ---------- рисование ----------
   drawGraph() {
     const s = this.g, g = lcd.g, q = s.q;
-    statusBar(stdTags());
+    if (s.st === 'trace' || (s.st === 'result' && s.res.pts)) statusMsg('[EXE]:Show coordinates'); else statusBar(stdTags());
     lcd.clip(0, GA.top, LW, LH - GA.top);
     drawAxes();
     const bx = { x0: P2X(0), x1: P2X(LW), y0: P2Y(GA.bottom), y1: P2Y(GA.top) };
-    g.strokeStyle = COLORS.Blue; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]);
+    g.strokeStyle = COLORS[this.color]; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]);
     for (const path of conPaths(q, bx)) {
       g.beginPath();
       path.forEach(([x, y], i) => { const px = clampP(X2P(x)), py = clampP(Y2P(y)); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
@@ -8631,20 +9156,26 @@ const conicApp = {
       g.stroke();
     }
     lcd.unclip();
+    // уравнение — вверху слева
+    if (S.graphFunc !== 'Off') {
+      const lay = layRow(CON_FORMS[this.sel].row, 1, true, false);
+      lcd.rect(1, GA.top + 1, lay.w + 6, lay.a + lay.d + 2, '#fff');
+      drawLay(lay, 4, GA.top + 2 + lay.a, COLORS[this.color]);
+    }
 
     const fmt = (v) => (Number.isFinite(v) ? fmtFit(v, 13) : 'ERROR');
     const hide = S.coord === 'Off';
     if (s.st === 'trace') {
       const tr = s.tr, y = this.yAt(tr.x, tr.br);
-      if (Number.isFinite(y)) drawPointer(X2P(tr.x), Y2P(y), COLORS.Blue);
+      if (Number.isFinite(y)) drawPointer(X2P(tr.x), Y2P(y), COLORS[this.color]);
       if (!s.input && !hide) drawCoords('X=' + fmt(tr.x), 'Y=' + fmt(y), null, !!s.menu);
     } else if (r) {
       if (r.pts) {
         const p = r.pts[r.i];
         drawPointer(X2P(p.x), Y2P(p.y), '#000');
-        drawCoords(hide ? null : 'X=' + fmt(p.x), hide ? null : 'Y=' + fmt(p.y), r.label, !!s.menu);
-      } else if (r.type === 'val') drawCoords(r.label + '=' + fmt(r.value), null, null, !!s.menu);
-      else if (r.type === 'line') drawCoords(conLineEq(r.lines[0]), null, r.label, !!s.menu);
+        drawCoords(hide ? null : 'X=' + fmt(p.x), hide ? null : 'Y=' + fmt(p.y), r.label, !!s.menu, true);
+      } else if (r.type === 'val') drawCoords((r.label === 'LENGTH' ? 'L' : r.label) + '=' + fmt(r.value), null, r.label === 'LENGTH' ? r.label : null, !!s.menu, true);
+      else if (r.type === 'line') drawCoords(conLineEq(r.lines[0]), null, r.label, !!s.menu, true);
       else drawCoords(conLineEq(r.lines[1]), null, conLineEq(r.lines[0]), !!s.menu);
     }
     if (s.input) {
@@ -8664,15 +9195,16 @@ const conicApp = {
     else this.drawGraph();
   },
 
-  save() { return { sel: this.sel, vals: this.vals }; },
+  save() { return { sel: this.sel, vals: this.vals, color: this.color }; },
   load(st) {
+    if (COLORS[st.color]) this.color = st.color;
     if (Number.isInteger(st.sel) && st.sel >= 0 && st.sel < CON_FORMS.length) this.sel = st.sel;
     for (const f of CON_FORMS) {
       const src = st.vals && st.vals[f.id], v = this.vals[f.id] || (this.vals[f.id] = {});
       for (const n of f.coefs) v[n] = src && Number.isFinite(src[n]) ? src[n] : 0;
     }
   },
-  reset() { this.vals = {}; this.fix(); this.sel = 0; this.off = 0; this.page = 'list'; this.g = null; this.field = null; }
+  reset() { this.color = 'Blue'; this.vals = {}; this.fix(); this.sel = 0; this.off = 0; this.page = 'list'; this.g = null; this.field = null; }
 };
 UI.apps.conic = conicApp;
 
@@ -8687,7 +9219,7 @@ S.dynaType = 'Stop'; S_DEF.dynaType = 'Stop';
 S.locus = 'Off'; S_DEF.locus = 'Off';
 
 const DYN_SPEEDS = ['Stop&Go', 'Slow', 'Normal', 'Fast'];
-const DYN_MS = [0, 1000, 500, 200];    // пауза между кадрами; Stop&Go — кадр по клавише EXE
+const DYN_MS = [0, 1000, 500, 250];    // пауза между кадрами; Stop&Go — кадр по клавише EXE
 const DYN_MAX = 300;                   // больше кадров — Memory ERROR
 const DYN_PASSES = 10;                 // столько проходов при Dynamic Type: Stop
 
@@ -8763,7 +9295,7 @@ const dynaApp = {
           mi('DELETE', () => l.del()),
           mi('TYPE', [mi('Y=', () => l.base.reset())]),
           mi('VAR', () => this.openVar()),
-          mi('B-IN', () => { this.bsel = 0; this.boff = 0; this.mode = 'bin'; }),
+          mi('BUILT-IN', () => { this.bsel = 0; this.boff = 0; this.mode = 'bin'; }),
           null
         ]
       });
@@ -8911,7 +9443,8 @@ const dynaApp = {
         else if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
         return;
       case 'speed':
-        if (k.id === 'UP') this.ssel = (this.ssel + 3) % 4;
+        if (f >= 0 && f < 4 && !k.shift) this.ssel = dyn.speed = f;      // F1–F4 — скорость сразу
+        else if (k.id === 'UP') this.ssel = (this.ssel + 3) % 4;
         else if (k.id === 'DOWN') this.ssel = (this.ssel + 1) % 4;
         else if (k.id === 'EXE') { dyn.speed = this.ssel; this.mode = 'var'; }
         else if (k.id === 'EXIT') this.mode = 'var';
@@ -8920,8 +9453,8 @@ const dynaApp = {
         const r = this.run;
         if (r.playing) { if (k.id === 'AC' || k.id === 'EXIT') this.stop(); return; }
         if (k.id === 'EXE') { if (dyn.speed > 0) this.play(); else this.step(1); }
-        else if (k.id === 'RIGHT') this.step(1);
-        else if (k.id === 'LEFT') this.step(-1);
+        else if (k.id === 'RIGHT' || (k.id === 'ADD' && !k.shift && !k.alpha)) this.step(1);
+        else if (k.id === 'LEFT' || (k.id === 'SUB' && !k.shift && !k.alpha)) this.step(-1);
         else if (k.id === 'EXIT' || k.id === 'AC') this.mode = 'var';
       }
     }
@@ -8940,16 +9473,20 @@ const dynaApp = {
       let y = 0;
       for (const r of rows) { r.y = y; y += r.h; }
       const cur = rows[this.bsel], vh = 168;
-      if (cur.y + cur.h > this.boff + vh) this.boff = cur.y + cur.h - vh;
       if (cur.y < this.boff) this.boff = cur.y;
+      while (cur.y + cur.h > this.boff + vh) this.boff = rows.find((r) => r.y > this.boff).y;
       lcd.clip(0, 24, LW, vh);
       rows.forEach((r, i) => {
         const ry = 24 + r.y - this.boff, on = i === this.bsel, ink = on ? '#fff' : '#000';
+        if (ry < 24 || ry + r.h > 24 + vh) return;       // только целые строки
         if (on) lcd.rect(0, ry, LW, r.h, HILITE);
         lcd.text(0, ry + r.a - 12, 'Y=', { color: ink });
         drawLay(r.lay, 36, ry + r.a, ink);
       });
       lcd.unclip();
+      const last = rows[6];
+      if (this.boff > 0) lcd.glyph('▲', LW - 9, 34, 12, cur.y === this.boff ? '#fff' : '#000');
+      if (last.y + last.h > this.boff + vh) lcd.glyph('▼', LW - 9, 184, 12, '#000');
       lcd.fmenu([{ l: 'SELECT', k: 'cmd' }]);
     } else if (this.mode === 'var') {
       lcd.text(0, 24, 'Dynamic Var');
@@ -8968,6 +9505,7 @@ const dynaApp = {
     } else if (this.mode === 'speed') {
       lcd.text(0, 24, 'Dynamic Speed');
       DYN_SPEEDS.forEach((s, i) => lcd.text(18, 48 + i * 24, s, i === this.ssel ? { inv: true } : undefined));
+      lcd.fmenu(['❙❙▷', '>', '▷', '≫'].map((l) => ({ l, k: 'cmd' })));
     } else this.drawRun();
   },
   drawRun() {
@@ -9318,8 +9856,8 @@ function eqnPoly(coefs, cplx) {
       }
     }
     if (!roots) roots = eqnFloatRoots(coefs.map((x) => x.v), cplx);
-    // по убыванию вещественной части; в сопряжённой паре сначала корень с положительной мнимой частью
-    roots.sort((p, q) => q.v - p.v || (q.im ? q.im.v : 0) - (p.im ? p.im.v : 0));
+    // вещественные корни — первыми; дальше по убыванию вещественной части; в сопряжённой паре сначала корень с положительной мнимой частью
+    roots.sort((p, q) => !!p.im - !!q.im || q.v - p.v || (q.im ? q.im.v : 0) - (p.im ? p.im.v : 0));
   }
   const mark = (x) => R(x.v, x.ex, dec || x.dec);
   return roots.map((x) => (isCx(x) ? CX(mark(x.re), mark(x.im)) : mark(x)));
@@ -9353,8 +9891,8 @@ function eqnSolve(f, x0, lo, hi) {
   const x = nSolve(f, Math.min(b, Math.max(a, x0)), a, b);
   return Number.isFinite(x) && eqnIsRoot(f, x) ? x : NaN;
 }
-// Переменные, встречающиеся в выражении, по порядку A…Z, r, θ
-function eqnVars(ast) {
+// Переменные выражения в том порядке, в каком они в нём записаны
+function eqnVars(ast, row) {
   const seen = new Set();
   const walk = (n) => {
     if (Array.isArray(n)) { n.forEach(walk); return; }
@@ -9364,7 +9902,20 @@ function eqnVars(ast) {
     for (const key in n) if (key !== 'k') walk(n[key]);
   };
   walk(ast);
-  return VARS.filter((v) => seen.has(v));
+  const order = [];
+  const scan = (r) => r.forEach((t) => { if (typeof t === 'string') order.push(t); else t.s.forEach(scan); });
+  scan(row || []);
+  const at = (v) => { const i = order.indexOf(v); return i < 0 ? Infinity : i; };
+  return VARS.filter((v) => seen.has(v)).sort((p, q) => (at(p) === at(q) ? 0 : at(p) - at(q)));
+}
+// Одинаковые корни — одной строкой с кратностью: [{v, n}]
+function eqnGroup(roots) {
+  const out = [], im = (x) => (isCx(x) ? x.im.v : 0);
+  for (const x of roots) {
+    const q = out.find((p) => p.v.v === x.v && im(p.v) === im(x));
+    if (q) q.n++; else out.push({ v: x, n: 1 });
+  }
+  return out;
 }
 
 // ---------- экран ----------
@@ -9466,7 +10017,7 @@ const eqnApp = {
     if (this.r < this.top) this.top = this.r;
     if (this.r > this.top + 3) this.top = this.r - 3;
     if (this.c < this.left) this.left = this.c;
-    if (this.c > this.left + 2) this.left = this.c - 2;
+    if (this.c > this.left + 3) this.left = this.c - 3;
   },
   next(g) {
     if (this.c + 1 < g.cols) this.c++;
@@ -9491,7 +10042,8 @@ const eqnApp = {
     if (g.poly) {
       const roots = eqnPoly(g.data[0], S.cplx !== 'Real');
       if (!roots.length) { infoBox(['No Real Roots', '', 'Press:[EXIT]']); return; }
-      this.res = { labels: roots.map((_, i) => 'X' + (i + 1)), vals: roots, sel: 0, off: 0, mode: 'auto' };
+      const gr = eqnGroup(roots);
+      this.res = { labels: gr.map((_, i) => 'X' + (i + 1)), vals: gr.map((q) => q.v), mult: gr.map((q) => q.n), sel: 0, off: 0, mode: 'auto' };
       this.go('polR');
       return;
     }
@@ -9553,7 +10105,7 @@ const eqnApp = {
     this.go('solEq');
   },
   scanVars() {
-    try { this.vars = eqnVars(parse(rowTokens(this.eqRow))); } catch (e) {
+    try { this.vars = eqnVars(parse(rowTokens(this.eqRow)), this.eqRow); } catch (e) {
       if (!(e instanceof CalcError)) throw e;
       this.vars = [];
     }
@@ -9567,7 +10119,7 @@ const eqnApp = {
     if (!(this.lower < this.upper)) fail('Range ERROR');
     const name = this.vars[this.vsel >= 1 && this.vsel <= this.vars.length ? this.vsel - 1 : 0];
     const x = eqnSolve(fnOf(eqAst(ast), name), getVar(name).v, this.lower, this.upper);
-    if (!Number.isFinite(x)) { errorBox('Not Found'); return; }
+    if (!Number.isFinite(x)) { errorBox(CANT_SOLVE); return; }
     setVar(name, RF(x, true, false));
     const isEq = ast.k === 'bin' && ast.op === '=';
     let lft = compileAst(isEq ? ast.a : ast)();
@@ -9584,7 +10136,7 @@ const eqnApp = {
       case 'EXE': {
         if (ed.empty) return;
         const ast = parse(ed.tokens());           // при ошибке — Syntax ERROR, остаёмся в редакторе
-        if (ast.k === 'sto') fail('Syntax ERROR');
+        if (ast.k === 'sto' || ed.root.filter((t) => t === '=').length > 1) fail('Syntax ERROR');
         this.eqRow = ed.get(); this.eqMath = ed.math; this.ed = null;
         this.openSolver();
         return;
@@ -9646,7 +10198,7 @@ const eqnApp = {
 
   // ---------- рисование ----------
   drawCoef() {
-    const g = this.grid(), X0 = 30, CWD = 116, cols = Math.min(3, g.cols), rows = Math.min(4, g.rows);
+    const g = this.grid(), X0 = 30, CWD = 87, cols = Math.min(4, g.cols), rows = Math.min(4, g.rows);
     eqnHeader(this.headParts(g), 24);
     for (let c = 0; c < cols; c++) lcd.text(X0 + c * CWD + (CWD - 18) / 2, 48, String.fromCharCode(97 + this.left + c));
     for (let r = 0; r < rows; r++) {
@@ -9654,9 +10206,9 @@ const eqnApp = {
       if (!g.poly) lcd.text(4, y, String(i + 1));
       for (let c = 0; c < cols; c++) {
         const j = this.left + c, x = X0 + c * CWD, on = i === this.r && j === this.c;
-        const s = fmtFit(g.data[i][j].v, 6);
+        const s = fmtFit(g.data[i][j].v, 7);
         if (on) lcd.rect(x + 3, y, CWD - 6, 24, HILITE);
-        lcd.text(x + CWD - 5 - [...s].length * 18, y, s, { color: on ? '#fff' : '#000' });
+        lcd.mini(x + CWD - 6, y + 4, s, { px: 17, align: 'r', max: CWD - 10, color: on ? '#fff' : '#000' });
       }
     }
     // квадратные скобки вокруг таблицы
@@ -9667,7 +10219,7 @@ const eqnApp = {
       lcd.line(x, y1, x + d, y1, '#000', 1.5);
     }
     if (this.left > 0) lcd.glyph('◀', X0 + 7, 60, 12, '#000');
-    if (this.left + 3 < g.cols) lcd.glyph('▶', LW - 9, 60, 12, '#000');
+    if (this.left + 4 < g.cols) lcd.glyph('▶', LW - 9, 60, 12, '#000');
     if (this.top > 0) lcd.glyph('▲', 13, 60, 12, '#000');
     if (this.top + 4 < g.rows && !this.field) lcd.glyph('▼', 13, 180, 12, '#000');
     // нижняя строка: ввод либо полное значение выделенной ячейки
@@ -9677,39 +10229,30 @@ const eqnApp = {
       lcd.text(LW - 4 - [...s].length * 18, 168, s);
     }
   },
+  // Столбик ответов мелким шрифтом в скобках; выделенный ответ целиком — крупно справа внизу
   drawRes() {
-    const r = this.res, math = S.io === 'Math', vh = 144;
+    const r = this.res, math = S.io === 'Math', n = r.vals.length, H = n > 5 ? 19 : 22, X0 = 34, y0 = 50;
     eqnHeader(this.headParts(this.grid()), 24);
-    let y = 0;
-    const rows = r.vals.map((x) => {
-      const row = valRow(x, r.mode, math), lay = layRow(row, 0, math, false);
-      const a = Math.max(12, lay.a), q = { row, lay, a, h: Math.ceil(a + Math.max(12, lay.d)), y };
-      y += q.h;
-      return q;
+    const form = this.st === 'polR' && S.cplx === 'r∠θ' ? 'polar' : undefined;
+    const strs = r.vals.map((x) => (isCx(x) || form ? eqnPlain(valRow(x, 'dec', false, form)) : fmtNum(x.v)));
+    const w = Math.min(260, Math.max(96, ...strs.map((s) => lcd.miniW(s, { px: 16 }) + 14)));
+    strs.forEach((s, i) => {
+      const y = y0 + i * H, on = i === r.sel;
+      lcd.mini(4, y + 3, r.labels[i], { px: 16 });
+      if (on) lcd.rect(X0 + 3, y, w - 6, H, HILITE);
+      lcd.mini(X0 + w - 7, y + 3, s, { px: 16, align: 'r', max: w - 12, color: on ? '#fff' : '#000' });
+      if (r.mult && r.mult[i] > 1) lcd.mini(X0 + w + 8, y + 3, '×' + r.mult[i], { px: 16, color: '#e000e0' });
     });
-    // прокрутка по целым строкам: выделенная строка видна полностью
-    const cur = rows[r.sel];
-    if (y <= vh || cur.y < r.off) r.off = y <= vh ? 0 : cur.y;
-    while (cur.y + cur.h > r.off + vh) {
-      const nx = rows.find((q) => q.y > r.off);
-      if (!nx) break;
-      r.off = nx.y;
+    for (const [x, d] of [[X0 + 0.5, 5], [X0 + w - 0.5, -5]]) {
+      lcd.line(x, y0, x, y0 + n * H, '#000', 1.5);
+      lcd.line(x, y0, x + d, y0, '#000', 1.5);
+      lcd.line(x, y0 + n * H, x + d, y0 + n * H, '#000', 1.5);
     }
-    lcd.clip(0, 48, LW, vh);
-    rows.forEach((q, i) => {
-      const ry = 48 + q.y - r.off;
-      if (ry + q.h <= 48 || ry >= 48 + vh) return;
-      const on = i === r.sel, ink = on ? '#fff' : '#000', label = r.labels[i];
-      if (on) lcd.rect(0, ry, LW, q.h, HILITE);
-      lcd.text(4, ry + q.a - 12, label, { color: ink });
-      drawLay(q.lay, Math.max(4 + label.length * 18 + 8, LW - 16 - q.lay.w), ry + q.a, ink);
-      lcd.log.push(eqnPlain(q.row));
-    });
-    lcd.unclip();
-    // стрелки «есть ещё»: на выделенной строке — белые
-    const at = (py) => rows.findIndex((q) => 48 + q.y - r.off <= py && py < 48 + q.y + q.h - r.off);
-    if (r.off > 0) lcd.glyph('▲', LW - 7, 56, 12, at(56) === r.sel ? '#fff' : '#000');
-    if (y - r.off > vh) lcd.glyph('▼', LW - 7, 184, 12, at(184) === r.sel ? '#fff' : '#000');
+    const row = valRow(r.vals[r.sel], r.mode, math, form), lay = layRow(row, 0, math, false);
+    const h = lay.a + lay.d, yc = 189 - Math.max(12, lay.d), x = Math.max(4, LW - 5 - lay.w);
+    lcd.rect(x - 4, yc - lay.a - 2, LW - x + 4, h + 3, '#fff');
+    drawLay(lay, x, yc, '#000');
+    lcd.log.push(eqnPlain(row));
   },
   // Строка «Eq:» с уравнением; возвращает высоту строки
   drawEq(y, ink) {
@@ -9824,7 +10367,7 @@ S.payment = 'End'; S_DEF.payment = 'End';          // Payment: платёж в �
 S.dateMode = '365'; S_DEF.dateMode = '365';        // Date Mode: дней в году
 S.periods = 'Annual'; S_DEF.periods = 'Annual';    // Periods/YR.: купонов в год (облигации)
 if (typeof SETUP_DEF !== 'undefined') {
-  SETUP_DEF.payment = ['Payment', ['Begin', 'End']];
+  SETUP_DEF.payment = ['Payment', ['Begin', 'End'], { Begin: 'BEGIN', End: 'END' }];
   SETUP_DEF.dateMode = ['Date Mode', ['365', '360']];
   SETUP_DEF.periods = ['Periods/YR.', ['Annual', 'Semi']];
 }
@@ -9923,7 +10466,7 @@ const finMargin = (cst, sel) => { if (sel === 0) finBad(); return finNum(r15((1 
 // Денежный поток cf[0], cf[1], … через равные периоды, ставка I% за период
 function finNpv(I, cf, upto) {
   const q = 1 + I / 100;
-  if (!cf.length) fail('Dimension ERROR');
+  if (!cf.length) fail('No Data');
   if (!(q > 0)) finBad();
   let s = 0;
   const last = upto === undefined ? cf.length - 1 : upto;
@@ -9932,12 +10475,12 @@ function finNpv(I, cf, upto) {
 }
 const finNfv = (I, cf) => finNum(finNpv(I, cf) * Math.pow(1 + I / 100, cf.length - 1));
 function finIrr(cf) {
-  if (cf.length < 2) fail('Dimension ERROR');
+  if (cf.length < 2) fail('Not Enough Elements');
   return finNum(r15(finRoot((x) => { let s = 0; for (let k = 0; k < cf.length; k++) s += cf[k] * Math.exp(-k * Math.log1p(x)); return s; }) * 100));
 }
 // Срок окупаемости (с дисконтированием и линейной поправкой внутри периода)
 function finPbp(I, cf) {
-  if (!cf.length) fail('Dimension ERROR');
+  if (!cf.length) fail('No Data');
   if (cf[0] >= 0) return 0;
   let prev = finNpv(I, cf, 0);
   for (let n = 0; n + 1 < cf.length; n++) {
@@ -9963,7 +10506,9 @@ function finFromDayNo(n) {
 function finDays(d1, d2, mode) {
   finDateOk(d1); finDateOk(d2);
   if (mode !== '360') return finDayNo(d2) - finDayNo(d1);
-  const a = Math.min(d1.d, 30), b = d2.d === 31 && a === 30 ? 30 : d2.d;
+  const feb = (q) => q.m === 2 && q.d === finMonthLen(2, q.y);      // последний день февраля считается 30-м
+  const a = feb(d1) ? 30 : Math.min(d1.d, 30);
+  const b = feb(d1) && feb(d2) ? 30 : d2.d === 31 && a === 30 ? 30 : d2.d;
   return (d2.y - d1.y) * 360 + (d2.m - d1.m) * 30 + (b - a);
 }
 // Дата через D дней (в году из 360 дней такой расчёт не делается — как у оригинала)
@@ -10006,10 +10551,25 @@ function finDep(kind, v) {
   return { val: finNum(val), rdv: finNum(rdv) };
 }
 
+// Коэффициенты по годам: [j, списание, остаток]
+function finDepTable(kind, v) {
+  const N = v.n + (v.YR1 !== 12 ? 1 : 0), out = [];
+  let left = v.PV - v.FV;
+  finDep(kind, v);                                               // проверка данных
+  for (let j = 1; j <= N && j <= 999; j++) {
+    const r = finDep(kind, { ...v, j });
+    left = r.rdv === null ? left - r.val : r.rdv;
+    if (Math.abs(left) < 1e-9 * Math.max(1, Math.abs(v.PV - v.FV))) left = 0;
+    out.push([j, r.val, left]);
+  }
+  return out;
+}
+
 // Облигация: d1 — покупка, d2 — погашение, M купонов в год. → число оставшихся купонов N,
 // дней в купонном периоде D, прошло A, осталось B до ближайшего купона
 function finBondParts(d1, d2, M, mode) {
   finDateOk(d1); finDateOk(d2);
+  if (d1.y < 1902 || d2.y > 2097) finBad();       // для облигаций — с 1902 по 2097 год
   if (!(finDayNo(d2) > finDayNo(d1))) finBad();
   let N = 0, prev = d2, next = d2;
   do { N++; next = prev; prev = finAddMonths(d2, -N * 12 / M); } while (finDayNo(prev) > finDayNo(d1) && N < 2400);
@@ -10043,13 +10603,13 @@ function finBond(what, v, mode, periods) {
 }
 
 // ---------- экраны ----------
-const FIN_T0 = { n: 0, I: 0, PV: 0, PMT: 0, FV: 0, PY: 12, CY: 12, PM1: 1, PM2: 1, j: 1, YR1: 12 };
+const FIN_T0 = { n: 0, I: 0, PV: 0, PMT: 0, FV: 0, PY: 12, CY: 12, PM1: 0, PM2: 0, j: 1, YR1: 12 };
 const FIN_C0 = { Cst: 0, Sel: 0, Mrg: 0 };
-const FIN_D0 = { m1: 1, d1: 1, y1: 2020, m2: 1, d2: 1, y2: 2020, D: 0 };
-const FIN_B0 = { RDV: 100, CPN: 0, PRC: 0, YLD: 0 };
+const FIN_D0 = { m1: 1, d1: 1, y1: 1997, m2: 1, d2: 1, y2: 1997, D: 1 };
+const FIN_B0 = { RDV: 0, CPN: 0, PRC: 0, YLD: 0 };
 const FIN_PAGES = [
-  [['simple', 'SIMPLE', 'Simple Interest'], ['compound', 'COMPOUND', 'Compound Interest'], ['cash', 'CASH', 'Cash Flow'], ['amort', 'AMORTZN', 'Amortization'], ['conv', 'CONVERT', 'Conversion']],
-  [['cost', 'COST', 'Cost/Sell/Margin'], ['days', 'DAYS', 'Days Calculation'], ['dep', 'DEPREC', 'Depreciation'], ['bond', 'BOND', 'Bond Calculation'], null]
+  [['simple', 'SIMPLE', 'Simple Interest'], ['compound', 'COMPND', 'Compound Interest'], ['cash', 'CASH', 'Cash Flow'], ['amort', 'AMORTZN', 'Amortization'], ['conv', 'CONVERT', 'Conversion']],
+  [['cost', 'COST', 'Cost/Sel/Margin'], ['days', 'DAYS', 'Days Calculation'], ['dep', 'DEPREC', 'Depreciation'], ['bond', 'BOND', 'Bond Calculation'], null]
 ];
 
 // Столбец платежей (List n): правка значений денежного потока
@@ -10100,6 +10660,42 @@ function finListEdit(n) {
   });
 }
 
+// Дата на экране: 01M01D1997Y(WED)
+const finDateStr = (q) => String(q.m).padStart(2, '0') + 'M' + String(q.d).padStart(2, '0') + 'D' + q.y + 'Y(' + ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(finDayNo(q) * 86400000).getUTCDay()] + ')';
+
+// Таблица списаний по годам
+function finDepView(kind, rows) {
+  pushModal({
+    r: 0, c: 0, top: 0,
+    key(k) {
+      if (k.id === 'UP') this.r = Math.max(0, this.r - 1);
+      else if (k.id === 'DOWN' || k.id === 'EXE') this.r = Math.min(rows.length - 1, this.r + 1);
+      else if (k.id === 'LEFT') this.c = Math.max(0, this.c - 1);
+      else if (k.id === 'RIGHT') this.c = Math.min(2, this.c + 1);
+      else if (k.id === 'F1') { popModal(); finApp.repeat(); return; }
+      else if (k.id === 'EXIT' || k.id === 'AC') { popModal(); return; }
+      if (this.r < this.top) this.top = this.r;
+      if (this.r > this.top + 3) this.top = this.r - 3;
+    },
+    draw() {
+      lcd.rect(0, 23, LW, LH - 23, '#fff');
+      lcd.text(0, 24, 'Depreciation', { color: TITLE });
+      const ink = ['#000', COLORS.Red, '#000'];
+      const put = (x, y, s, o) => lcd.text(x + 122 - [...s].length * 15, y, s, { h: 20, ...o });
+      ['j', kind, 'RDV'].forEach((s, c) => put(c * 126, 48, s, { color: ink[c] }));
+      lcd.line(4, 70.5, LW - 4, 70.5, '#000', 1);
+      for (let i = 0; i < 4 && this.top + i < rows.length; i++) rows[this.top + i].forEach((v, c) => {
+        const on = this.top + i === this.r && c === this.c;
+        if (on) lcd.rect(c * 126 + 2, 72 + i * 23, 122, 22, HILITE);
+        put(c * 126, 73 + i * 23, fmtFit(v, 8), { color: on ? '#fff' : ink[c] });
+      });
+      const s = fmtNum(rows[this.r][this.c]);
+      lcd.text(LW - 4 - [...s].length * 18, 167, s);
+      lcd.fmenu([{ l: 'REPEAT', k: 'cmd' }]);
+    }
+  });
+}
+
 const finApp = {
   page: 0, scr: 'menu', sel: 0, top: 0, field: null, res: null, menu: null, defs: null,
   t: { ...FIN_T0 }, c: { ...FIN_C0 }, d: { ...FIN_D0 }, b: { ...FIN_B0 }, cf: { list: 1 },
@@ -10113,24 +10709,24 @@ const finApp = {
     const t = this.t, c = this.c, d = this.d, b = this.b, cf = this.cf;
     const F = (o, k, l, list) => ({ o, k, l, list: !!list });
     const tvm = [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'PMT', 'PMT'), F(t, 'FV', 'FV'), F(t, 'PY', 'P/Y'), F(t, 'CY', 'C/Y')];
-    const date = (x) => [F(d, 'm' + x, 'd' + x + ':M'), F(d, 'd' + x, 'd' + x + ':D'), F(d, 'y' + x, 'd' + x + ':Y')];
+    const date = (x) => [{ o: d, k: 'm' + x, l: 'd' + x, date: x }];
     const begin = () => S.payment === 'Begin';
-    const pay = () => (begin() ? 'Bgn' : 'End');
+    const pay = () => ['→' + (begin() ? 'Bgn' : 'End')], year = () => [S.dateMode];
     const D1 = () => ({ m: d.m1, d: d.d1, y: d.y1 }), D2 = () => ({ m: d.m2, d: d.d2, y: d.y2 });
-    const flows = () => { const a = mem.lists[cf.list - 1]; if (!a || !a.length) fail('Dimension ERROR'); return a.map((x) => x.v); };
+    const flows = () => { const a = mem.lists[cf.list - 1]; if (!a || !a.length) fail('No Data'); return a.map((x) => x.v); };
     const show = (rows) => this.show(rows);
-    const dateStr = (q) => q.m + '/' + q.d + '/' + q.y;
+    const dateStr = finDateStr;
     // найти переменную сложных процентов и записать её в своё поле
     const solve = (what, label) => mi(label, () => { const x = finTvm(what, t, begin()); t[what] = x; show([[label, x]]); });
     const amort = (key, label) => mi(label, () => show([[label, finAmort(t, begin())[key]]]));
-    const dep = (kind) => mi(kind, () => { const r = finDep(kind, t); show(r.rdv === null ? [[kind, r.val]] : [[kind, r.val], ['RDV', r.rdv]]); });
+    const dep = (kind) => mi(kind, () => { const r = finDep(kind, t); show([[kind, r.val]]); this.menu = new FMenu([mi('REPEAT', () => this.repeat()), null, null, null, null, mi('TABLE', () => finDepView(kind, finDepTable(kind, t)))]); });
     this.defs = {
       simple: {
-        title: () => 'Simple Interest', fields: tvm.slice(0, 3),
+        title: () => 'Simple Interest', tags: year, fields: tvm.slice(0, 3),
         menu: [mi('SI', () => show([['SI', finSimple(t.n, t.I, t.PV, S.dateMode).SI]])), mi('SFV', () => show([['SFV', finSimple(t.n, t.I, t.PV, S.dateMode).SFV]]))]
       },
       compound: {
-        title: () => 'Compound Interest:' + pay(), fields: tvm,
+        title: () => 'Compound Interest', tags: pay, fields: tvm,
         menu: [solve('n', 'n'), solve('I', 'I%'), solve('PV', 'PV'), solve('PMT', 'PMT'), solve('FV', 'FV'), mi('AMORTZN', () => this.open('amort'))]
       },
       cash: {
@@ -10138,20 +10734,20 @@ const finApp = {
         menu: [
           mi('NPV', () => show([['NPV', finNpv(t.I, flows())]])), mi('IRR', () => show([['IRR', finIrr(flows())]])),
           mi('PBP', () => show([['PBP', finPbp(t.I, flows())]])), mi('NFV', () => show([['NFV', finNfv(t.I, flows())]])),
-          mi('◀LIST', () => finListEdit(cf.list)),
+          mi('▶LIST', () => finListEdit(cf.list)),
           mi('LIST', () => numDialog('Cash Flow', [['List', cf.list]], (v) => { this.put({ o: cf, k: 'list', list: true }, v[0]); }))
         ]
       },
       amort: {
-        title: () => 'Amortization:' + pay(), fields: [F(t, 'PM1', 'PM1'), F(t, 'PM2', 'PM2'), ...tvm],
-        menu: [amort('BAL', 'BAL'), amort('INT', 'INT'), amort('PRN', 'PRN'), amort('SINT', 'ΣINT'), amort('SPRN', 'ΣPRN'), mi('COMPOUND', () => this.open('compound'))]
+        title: () => 'Amortization', tags: pay, fields: [F(t, 'PM1', 'PM1'), F(t, 'PM2', 'PM2'), ...tvm],
+        menu: [amort('BAL', 'BAL'), amort('INT', 'INT'), amort('PRN', 'PRN'), amort('SINT', 'ΣINT'), amort('SPRN', 'ΣPRN'), mi('COMPND', () => this.open('compound'))]
       },
       conv: {
         title: () => 'Conversion', fields: tvm.slice(0, 2),
         menu: [mi('▶EFF', () => show([['EFF', finEff(t.n, t.I)]])), mi('▶APR', () => show([['APR', finApr(t.n, t.I)]]))]
       },
       cost: {
-        title: () => 'Cost/Sell/Margin', fields: [F(c, 'Cst', 'Cst'), F(c, 'Sel', 'Sel'), F(c, 'Mrg', 'Mrg')],
+        title: () => 'Cost/Sel/Margin', fields: [F(c, 'Cst', 'Cst'), F(c, 'Sel', 'Sel'), F(c, 'Mrg', 'Mrg')],
         menu: [
           mi('COST', () => { c.Cst = finCost(c.Sel, c.Mrg); show([['Cst', c.Cst]]); }),
           mi('SELL', () => { c.Sel = finSell(c.Cst, c.Mrg); show([['Sel', c.Sel]]); }),
@@ -10159,7 +10755,7 @@ const finApp = {
         ]
       },
       days: {
-        title: () => 'Days Calculation', fields: [...date(1), ...date(2), F(d, 'D', 'D')],
+        title: () => 'Days Calculation', tags: year, fields: [...date(1), ...date(2), F(d, 'D', 'D')],
         menu: [
           mi('PRD', () => show([['PRD', finDays(D1(), D2(), S.dateMode)]])),
           mi('d1+D', () => show([['d1+D', dateStr(finDateAdd(D1(), d.D, S.dateMode))]])),
@@ -10167,11 +10763,11 @@ const finApp = {
         ]
       },
       dep: {
-        title: () => 'Depreciation', fields: [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'FV', 'FV'), F(t, 'j', 'j'), F(t, 'YR1', 'YR1')],
-        menu: [dep('SL'), dep('FP'), dep('SYD'), dep('DB')]
+        title: () => 'Depreciation', fields: [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'FV', 'FV'), F(t, 'j', 'j'), F(t, 'YR1', 'Y−1')],
+        menu: [dep('SL'), mi('FP', [dep('FP')]), dep('SYD'), dep('DB')]
       },
       bond: {
-        title: () => 'Bond Calculation', fields: [...date(1), ...date(2), F(b, 'RDV', 'RDV'), F(b, 'CPN', 'CPN'), F(b, 'PRC', 'PRC'), F(b, 'YLD', 'YLD')],
+        title: () => 'Bond Calculation', tags: () => [S.periods === 'Semi' ? 'Semi' : 'Annu', S.dateMode], fields: [...date(1), ...date(2), F(b, 'RDV', 'RDV'), F(b, 'CPN', 'CPN'), F(b, 'PRC', 'PRC'), F(b, 'YLD', 'YLD')],
         menu: [
           mi('PRC', () => { const r = finBond('PRC', { d1: D1(), d2: D2(), ...b }, S.dateMode, S.periods); b.PRC = r.PRC; show([['PRC', r.PRC], ['INT', r.INT], ['CST', r.CST]]); }),
           mi('YLD', () => { b.YLD = finBond('YLD', { d1: D1(), d2: D2(), ...b }, S.dateMode, S.periods); show([['YLD', b.YLD]]); })
@@ -10188,8 +10784,18 @@ const finApp = {
   show(rows) { this.res = rows; this.field = null; this.menu = new FMenu([mi('REPEAT', () => this.repeat())]); },
   repeat() { this.res = null; this.menu = new FMenu(this.form().menu); },
   put(fd, x) {
-    if (fd.list) { if (!Number.isInteger(x) || x < 1 || x > 26) fail('Argument ERROR'); }
+    if (fd.list) { if (!Number.isInteger(x) || x < 1 || x > 26) fail('Out of Domain'); }
     fd.o[fd.k] = x;
+  },
+  // Дата вводится в окне: месяц, день, год — после каждого EXE
+  askDate(fd, k) {
+    const x = fd.date, d = this.d;
+    askNumber(['Input a Date', '        ...Month'], 'M[1~12]: ', 1, 12, (m) => askNumber(['Input a Date', '          ...Day'], 'D[1~31]: ', 1, 31,
+      (day) => askNumber(['Input a Date', '         ...Year'], 'Y: ', 1901, 2099, (y) => {
+        finDateOk({ m, d: day, y });
+        Object.assign(d, { ['m' + x]: m, ['d' + x]: day, ['y' + x]: y });
+        this.move(1);
+      })), k);
   },
   move(dir) {
     const n = this.form().fields.length;
@@ -10208,6 +10814,7 @@ const finApp = {
     }
     if (this.res) {
       if (f === 0 || k.id === 'EXIT' || k.id === 'EXE') this.repeat();
+      else if (f > 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); }
       return;
     }
     const fields = this.form().fields;
@@ -10216,11 +10823,14 @@ const finApp = {
       return;
     }
     if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
+    if (k.id === 'EXIT' && this.menu.back()) return;
     switch (k.id) {
       case 'UP': this.move(-1); break;
       case 'DOWN': case 'EXE': this.move(1); break;
       case 'EXIT': this.page = FIN_PAGES[0].some((p) => p && p[0] === this.scr) ? 0 : 1; this.scr = 'menu'; break;
-      default: if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
+      default:
+        if (fields[this.sel].date) { if (isDigit(k.id) && !k.alpha && !k.shift) this.askDate(fields[this.sel], k); return; }
+        if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
     }
   },
   tap(x, y) {
@@ -10231,33 +10841,35 @@ const finApp = {
   },
 
   row(y, label, val, on) {
-    lcd.text(0, y, label);
-    lcd.text(72, y, '=');
-    if (on && this.field) { this.field.draw(90, y + 12, LW - 94); return; }
-    lcd.text(90, y, typeof val === 'string' ? val : fmtFit(val, 16), on ? { inv: true } : undefined);
+    const edit = on && this.field, eq = Math.max(3, [...label].length) * 18, ink = { color: on && !edit ? '#fff' : '#000' };
+    if (on && !edit) lcd.rect(0, y, LW, 24, HILITE);
+    lcd.text(0, y, label, ink);
+    lcd.text(eq, y, '=', ink);
+    if (edit) this.field.draw(eq + 18, y + 12, LW - eq - 22);
+    else lcd.text(eq + 18, y, typeof val === 'string' ? val : fmtFit(val, 16), ink);
   },
   draw() {
-    statusBar(stdTags());
+    statusBar([dispTag()], this.scr !== 'menu' && this.form().tags ? this.form().tags() : null);
     if (this.scr === 'menu') {
       const page = FIN_PAGES[this.page];
-      lcd.text(0, 24, 'Financial(' + (this.page + 1) + '/2)');
-      page.forEach((it, i) => { if (it) lcd.text(18, 48 + i * 24, 'F' + (i + 1) + ':' + it[2]); });
-      lcd.text(18, 48 + 5 * 24, 'F6:Next Page');
+      lcd.text(0, 24, 'Financial(' + (this.page + 1) + '/2)', { color: TITLE });
+      page.forEach((it, i) => { if (it) lcd.text(0, 48 + i * 24, 'F' + (i + 1) + ':' + it[2]); });
+      lcd.text(0, 48 + 5 * 24, 'F6:Next Page');
       lcd.fmenu([...page.map((it) => it && { l: it[1], k: 'cmd' }), { l: '▷', k: 'cmd' }]);
       return;
     }
     const fm = this.form();
-    lcd.text(0, 24, fm.title());
+    lcd.text(0, 24, fm.title(), { color: TITLE });
     if (this.res) this.res.forEach(([label, val], i) => this.row(48 + i * 24, label, val, false));
     else {
       for (let r = 0; r < 6; r++) {
         const i = this.top + r;
         if (i >= fm.fields.length) break;
         const fd = fm.fields[i], v = fd.o[fd.k];
-        this.row(48 + r * 24, fd.l, fd.list ? 'List ' + v : v, i === this.sel);
+        this.row(48 + r * 24, fd.l, fd.date ? finDateStr({ m: v, d: this.d['d' + fd.date], y: this.d['y' + fd.date] }) : fd.list ? 'List ' + v : v, i === this.sel);
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 58, 12, '#000');
-      if (this.top + 6 < fm.fields.length) lcd.glyph('▼', LW - 9, 184, 12, '#000');
+      if (this.top + 6 < fm.fields.length) lcd.glyph('▼', LW - 9, 184, 12, this.sel === this.top + 5 ? '#fff' : '#000');
     }
     lcd.fmenu(this.menu.labels());
   },
@@ -10289,6 +10901,7 @@ function resetMain() {
   mem.ans = null; mem.listAns = null; mem.matAns = null;
   mem.lists = []; mem.listSub = []; mem.mats = {};
   mem.fn = Array.from({ length: 20 }, (_, i) => newFn(i));
+  VW_MEM.fill(null);
   fnTouch(); plotVer++;
   for (const id in UI.apps) if (UI.apps[id].reset) UI.apps[id].reset();
 }
@@ -10297,15 +10910,15 @@ const systemApp = {
   menu: null, page: 'main',
   enter() {
     this.page = 'main';
-    const done = (text) => () => infoBox([text, '', 'Press:[EXIT]']);
+    const ask = (what, fn) => mi(what[0], () => confirmBox(['Reset OK?', what[1], ''], () => { fn(); infoBox(['Reset!', what[1], '', 'Press:[EXIT]']); }));
     this.menu = new FMenu([
       null, null, null,
       mi('VERSION', () => { this.page = 'version'; }),
       mi('RESET', [
-        mi('SETUP', () => confirmBox(['Reset Setup Data?', ''], () => { resetSetup(); done('Reset!')(); })),
-        mi('MAIN', () => confirmBox(['Reset Main', 'Memories?'], () => { resetMain(); done('Reset!')(); })),
+        ask(['SETUP', 'Setup Data'], resetSetup),
+        ask(['MAIN', 'Main Memory'], () => { resetSetup(); resetMain(); }),      // сброс основной памяти сбрасывает и Setup
         null, null, null,
-        mi('ALL', () => confirmBox(['Initialize All?', ''], () => { resetSetup(); resetMain(); done('Initialized!')(); }))
+        null, ask(['ALL', 'Initialize All'], () => { resetSetup(); resetMain(); })
       ])
     ]);
   },
@@ -10325,20 +10938,20 @@ const systemApp = {
       lcd.text(18, 168, 'Press:[EXIT]');
       return;
     }
-    lcd.text(0, 24, 'System Manager');
+    const row = (n, s) => lcd.text(0, 24 + n * 24, 'F' + n + ':' + s);
     if (this.menu.depth === 1) {
-      lcd.text(18, 72, 'F4:Version');
-      lcd.text(18, 96, 'F5:Reset');
+      lcd.text(0, 24, 'System Manager', { color: TITLE });
+      row(4, 'Version'); row(5, 'Reset');
     } else {
-      lcd.text(18, 72, 'F1:Setup Data');
-      lcd.text(18, 96, 'F2:Main Memory');
-      lcd.text(18, 120, 'F6:Initialize All');
+      lcd.text(0, 24, '*****  RESET   *****', { color: TITLE });
+      if (this.menu.top.page) row(2, 'Initialize All'); else { row(1, 'Setup Data'); row(2, 'Main Memory'); }
+      row(6, 'Next Page');
     }
     lcd.fmenu(this.menu.labels());
   }
 };
 UI.apps.system = systemApp;
-runApp.reset = function () { this.hist = []; this.sel = -1; if (this.ed) this.ed.clear(); };
+runApp.reset = function () { this.hist = []; this.sel = -1; this.onAns = false; this.rep = -1; if (this.ed) this.ed.clear(); };
 
 // ══════ 91-memory.js — режим Memory: что лежит в памяти и удаление по частям ══════
 
@@ -10346,7 +10959,7 @@ function memItems() {
   const size = (x) => { try { return (JSON.stringify(x) || '').length; } catch (e) { return 0; } };
   const items = [
     { name: 'ALPHA MEM', size: size(mem.vars) + size(mem.ans), del() { mem.vars = {}; fv.fill(0); mem.ans = null; } },
-    { name: 'LIST FILE', size: size(mem.lists) + size(mem.listSub), del() { mem.lists = []; mem.listSub = []; mem.listAns = null; } },
+    { name: 'LISTFILE', size: size(mem.lists) + size(mem.listSub), del() { mem.lists = []; mem.listSub = []; mem.listAns = null; } },
     { name: 'MATRIX', size: size(mem.mats), del() { mem.mats = {}; mem.matAns = null; } },
     {
       name: 'Y=DATA', size: size(mem.fn.filter((f) => f.row.length).map((f) => [f.row, f.row2])),
@@ -10354,23 +10967,25 @@ function memItems() {
     },
     { name: 'SETUP', size: size(S), del() { resetSetup(); } }
   ];
-  const names = { run: 'HISTORY', stat: 'STAT', eqn: 'EQUATION', table: 'TABLE', recur: 'RECURSION', dyna: 'DYNA MEM', conic: 'CONICS', fin: 'FINANCIAL' };
+  const names = { run: 'SYSTEM', stat: 'STAT', eqn: 'EQUATION', table: 'TABLE', recur: 'RECURSION', dyna: 'DYNA MEM', conic: 'CONICS', fin: 'FINANCE' };
   for (const id in names) {
     const app = UI.apps[id];
     if (app && app.reset && app.save) items.push({ name: names[id], size: size(app.save()), del() { app.reset(); } });
   }
-  return items;
+  return items.sort((a, b) => (a.name < b.name ? -1 : 1));   // по алфавиту
 }
 
 const memoryApp = {
-  sel: 0, top: 0, marks: new Set(),
-  enter() { this.sel = 0; this.top = 0; this.marks = new Set(); },
+  page: 'main', sel: 0, top: 0, marks: new Set(),
+  enter() { this.page = 'main'; this.sel = 0; this.top = 0; this.marks = new Set(); },
   key(k) {
+    if (this.page === 'main') { if (k.id === 'F1') { this.enter(); this.page = 'list'; } return; }
+    if (k.id === 'EXIT') { this.enter(); return; }
     const items = memItems(), n = items.length, f = fIndex(k);
     if (f === 0) { const name = items[this.sel].name; if (this.marks.has(name)) this.marks.delete(name); else this.marks.add(name); return; }
     if (f === 5 || k.id === 'DEL') {
       const todo = this.marks.size ? items.filter((it) => this.marks.has(it.name)) : [items[this.sel]];
-      confirmBox(['Delete Data?', ''], () => { for (const it of todo) it.del(); this.marks = new Set(); });
+      confirmBox(['Delete All The', 'Selected Data?'], () => { for (const it of todo) it.del(); this.marks = new Set(); });
       return;
     }
     if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
@@ -10380,7 +10995,13 @@ const memoryApp = {
   },
   draw() {
     statusBar([]);
-    lcd.text(0, 24, 'Main Memory');
+    if (this.page === 'main') {
+      lcd.text(0, 24, 'Memory Manager', { color: TITLE });
+      lcd.text(0, 72, 'F1:Main Memory');
+      lcd.fmenu([{ l: 'MAIN', k: 'sub' }]);
+      return;
+    }
+    lcd.text(0, 24, 'Main Mem', { color: TITLE });
     const items = memItems();
     for (let r = 0; r < 6; r++) {
       const i = this.top + r;

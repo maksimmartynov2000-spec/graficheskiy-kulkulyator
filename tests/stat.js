@@ -37,7 +37,7 @@ function copyOk(q, xs, what) {
   t.eq(errOf(() => statReg('lin', [1, 2, 3], [1, 2], null)), 'Dimension ERROR', 'разная длина списков');
   t.eq(errOf(() => statReg('lin', [], [], null)), 'Dimension ERROR', 'пустые списки');
   t.eq(errOf(() => statReg('lin', [2, 2, 2], [1, 2, 3], null)), 'Ma ERROR', 'все x одинаковы');
-  t.eq(errOf(() => statReg('lin', [1, 2, 3], [1, 2, 3], [1, -1, 1])), 'Ma ERROR', 'отрицательная частота');
+  t.eq(errOf(() => statReg('lin', [1, 2, 3], [1, 2, 3], [1, -1, 1])), 'Out of Domain', 'отрицательная частота');
 }
 
 // --- многочлены ---
@@ -149,7 +149,7 @@ function copyOk(q, xs, what) {
   t.eq([z.n, z.min, z.max, z.med].join(), '3,6,7,6', 'нулевая частота исключает значение');
   t.eq(errOf(() => stat1([], null, 'Std')), 'Dimension ERROR', '1-VAR пустой список');
   t.eq(errOf(() => stat1([1, 2], [1], 'Std')), 'Dimension ERROR', '1-VAR длины не совпадают');
-  t.eq(errOf(() => stat1([1, 2], [0, 0], 'Std')), 'Ma ERROR', '1-VAR все частоты нулевые');
+  t.eq(errOf(() => stat1([1, 2], [0, 0], 'Std')), 'Not Enough Elements', '1-VAR все частоты нулевые');
 }
 
 // --- две переменные ---
@@ -194,20 +194,20 @@ if (process.argv.includes('web')) {
     await has('=0.8', 'a = 0.8');
     await has('=0.6', 'b = 0.6');
     // COPY → Y1
-    await c.keys('F5');
+    await c.keys('F6 EXE');
     w.eq(await c.page.evaluate(() => window.__calc.mem.fn[0].row.join('')), '0.8x+0.6', 'COPY записал формулу в Y1');
-    await c.keys('EXIT EXIT EXIT EXIT');
+    await c.keys('EXIT EXIT EXIT');
     // 1-VAR
     await c.keys('F1');
     await has('1-Variable', 'экран 1-VAR');
     await has('=15', 'Σx = 15');
     await c.keys('EXIT EXIT');
     // диаграмма рассеяния и линия регрессии
-    await c.keys('F1 F1 F1 F2 F6');
+    await c.keys('F1 F1 F1 F2 F1 F6');
     w.eq(await c.page.evaluate(() => window.__calc.UI.apps.stat.gr.regs.length), 1, 'линия регрессии нарисована');
     await c.keys('SHIFT F1 RIGHT');
     await has('X=2', 'трассировка по точкам');
-    await c.keys('EXIT EXIT');
+    await c.keys('EXIT EXIT EXIT EXIT');
     // удаление и вставка
     await c.keys('LEFT UP DEL');
     w.eq(await c.page.evaluate(() => window.__calc.mem.lists[0].length), 4, 'DEL удаляет элемент');
@@ -232,7 +232,7 @@ if (process.argv.includes('web')) {
     await c.keys('EXIT EXIT F2 DOWN 0 EXE 2 EXE 3 EXE EXE');
     await has('=0.4231900811', 'Pcd(0..2, 3)');
     await c.keys('EXIT EXIT EXIT EXIT');
-    // гистограмма: Set Interval и столбцы
+    // гистограмма: окно Start/Width и столбцы
     await c.keys('F1 F6 DOWN F6 F1 EXIT F1 EXE EXE');
     w.eq(await c.page.evaluate(() => { const g = window.__calc.UI.apps.stat.gr.gs[0]; return g.kind + ':' + g.bins.join(); }), 'hist:1,1,1,1', 'гистограмма по List 1');
     await c.keys('SHIFT F1 RIGHT');

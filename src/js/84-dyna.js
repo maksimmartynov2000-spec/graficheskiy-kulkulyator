@@ -9,7 +9,7 @@ S.dynaType = 'Stop'; S_DEF.dynaType = 'Stop';
 S.locus = 'Off'; S_DEF.locus = 'Off';
 
 const DYN_SPEEDS = ['Stop&Go', 'Slow', 'Normal', 'Fast'];
-const DYN_MS = [0, 1000, 500, 200];    // пауза между кадрами; Stop&Go — кадр по клавише EXE
+const DYN_MS = [0, 1000, 500, 250];    // пауза между кадрами; Stop&Go — кадр по клавише EXE
 const DYN_MAX = 300;                   // больше кадров — Memory ERROR
 const DYN_PASSES = 10;                 // столько проходов при Dynamic Type: Stop
 
@@ -85,7 +85,7 @@ const dynaApp = {
           mi('DELETE', () => l.del()),
           mi('TYPE', [mi('Y=', () => l.base.reset())]),
           mi('VAR', () => this.openVar()),
-          mi('B-IN', () => { this.bsel = 0; this.boff = 0; this.mode = 'bin'; }),
+          mi('BUILT-IN', () => { this.bsel = 0; this.boff = 0; this.mode = 'bin'; }),
           null
         ]
       });
@@ -233,7 +233,8 @@ const dynaApp = {
         else if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
         return;
       case 'speed':
-        if (k.id === 'UP') this.ssel = (this.ssel + 3) % 4;
+        if (f >= 0 && f < 4 && !k.shift) this.ssel = dyn.speed = f;      // F1–F4 — скорость сразу
+        else if (k.id === 'UP') this.ssel = (this.ssel + 3) % 4;
         else if (k.id === 'DOWN') this.ssel = (this.ssel + 1) % 4;
         else if (k.id === 'EXE') { dyn.speed = this.ssel; this.mode = 'var'; }
         else if (k.id === 'EXIT') this.mode = 'var';
@@ -242,8 +243,8 @@ const dynaApp = {
         const r = this.run;
         if (r.playing) { if (k.id === 'AC' || k.id === 'EXIT') this.stop(); return; }
         if (k.id === 'EXE') { if (dyn.speed > 0) this.play(); else this.step(1); }
-        else if (k.id === 'RIGHT') this.step(1);
-        else if (k.id === 'LEFT') this.step(-1);
+        else if (k.id === 'RIGHT' || (k.id === 'ADD' && !k.shift && !k.alpha)) this.step(1);
+        else if (k.id === 'LEFT' || (k.id === 'SUB' && !k.shift && !k.alpha)) this.step(-1);
         else if (k.id === 'EXIT' || k.id === 'AC') this.mode = 'var';
       }
     }
@@ -262,16 +263,20 @@ const dynaApp = {
       let y = 0;
       for (const r of rows) { r.y = y; y += r.h; }
       const cur = rows[this.bsel], vh = 168;
-      if (cur.y + cur.h > this.boff + vh) this.boff = cur.y + cur.h - vh;
       if (cur.y < this.boff) this.boff = cur.y;
+      while (cur.y + cur.h > this.boff + vh) this.boff = rows.find((r) => r.y > this.boff).y;
       lcd.clip(0, 24, LW, vh);
       rows.forEach((r, i) => {
         const ry = 24 + r.y - this.boff, on = i === this.bsel, ink = on ? '#fff' : '#000';
+        if (ry < 24 || ry + r.h > 24 + vh) return;       // только целые строки
         if (on) lcd.rect(0, ry, LW, r.h, HILITE);
         lcd.text(0, ry + r.a - 12, 'Y=', { color: ink });
         drawLay(r.lay, 36, ry + r.a, ink);
       });
       lcd.unclip();
+      const last = rows[6];
+      if (this.boff > 0) lcd.glyph('▲', LW - 9, 34, 12, cur.y === this.boff ? '#fff' : '#000');
+      if (last.y + last.h > this.boff + vh) lcd.glyph('▼', LW - 9, 184, 12, '#000');
       lcd.fmenu([{ l: 'SELECT', k: 'cmd' }]);
     } else if (this.mode === 'var') {
       lcd.text(0, 24, 'Dynamic Var');
@@ -290,6 +295,7 @@ const dynaApp = {
     } else if (this.mode === 'speed') {
       lcd.text(0, 24, 'Dynamic Speed');
       DYN_SPEEDS.forEach((s, i) => lcd.text(18, 48 + i * 24, s, i === this.ssel ? { inv: true } : undefined));
+      lcd.fmenu(['❙❙▷', '>', '▷', '≫'].map((l) => ({ l, k: 'cmd' })));
     } else this.drawRun();
   },
   drawRun() {

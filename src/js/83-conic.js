@@ -82,7 +82,7 @@ function conProps(q) {
       const c = Math.sqrt(Math.abs(a * a - b * b)), wide = a >= b;
       return {
         FOCUS: (c === 0 ? [0] : [-c, c]).map((d) => (wide ? P(h + d, k) : P(h, k + d))),
-        VERTEX: wide ? [P(h - a, k), P(h + a, k)] : [P(h, k - b), P(h, k + b)],
+        VERTEX: wide ? [P(h - a, k), P(h + a, k), P(h, k - b), P(h, k + b)] : [P(h, k - b), P(h, k + b), P(h - a, k), P(h + a, k)],
         CENTER: [P(h, k)], e: conClean(c / Math.max(a, b)),
         XICEPT: pm(1 - (k / b) ** 2).map((d) => P(h + a * d, 0)), YICEPT: pm(1 - (h / a) ** 2).map((d) => P(0, k + b * d))
       };
@@ -173,7 +173,7 @@ function conLineEq(ln) {
 // Пункты G-Solv по виду кривой: [надпись, ключ в conProps, что это: 'pts' | 'val' | 'line' | 'lines']
 function conSolvItems(kind) {
   if (kind === 'parabX' || kind === 'parabY') {
-    return [['FOCUS', 'FOCUS', 'pts'], ['VERTEX', 'VERTEX', 'pts'], ['LENGTH', 'LENGTH', 'val'], ['e', 'e', 'val'], ['DIRECTX', 'DIRECTX', 'line'],
+    return [['FOCUS', 'FOCUS', 'pts'], ['VERTEX', 'VERTEX', 'pts'], ['DIRECTX', 'DIRECTX', 'line'], ['e', 'e', 'val'], ['LENGTH', 'LENGTH', 'val'],
       ['SYMMETRY', 'SYMMETRY', 'line'], ['X-ICEPT', 'XICEPT', 'pts'], ['Y-ICEPT', 'YICEPT', 'pts']];
   }
   if (kind === 'circle') return [['CENTER', 'CENTER', 'pts'], ['RADIUS', 'RADIUS', 'val'], ['X-ICEPT', 'XICEPT', 'pts'], ['Y-ICEPT', 'YICEPT', 'pts']];
@@ -186,7 +186,7 @@ function conSolvItems(kind) {
 // ---------- режим ----------
 const conicApp = {
   page: 'list',                        // 'list' — выбор вида, 'coef' — коэффициенты, 'graph' — график
-  sel: 0, off: 0, row: 0, field: null, vals: {}, g: null,
+  sel: 0, off: 0, row: 0, field: null, vals: {}, g: null, color: 'Blue',
 
   enter() { this.page = 'list'; this.field = null; this.fix(); },
   fix() {
@@ -195,10 +195,37 @@ const conicApp = {
       for (const n of f.coefs) if (!Number.isFinite(v[n])) v[n] = 0;
     }
   },
-  setup() { return ['angle', 'coord', 'grid', 'axes', 'label', 'disp']; },
+  setup() { return ['graphFunc', 'angle', 'coord', 'grid', 'axes', 'label', 'disp']; },
   form() { return CON_FORMS[this.sel]; },
 
+  // SHIFT 5 (FORMAT): цвет графика
+  format() {
+    const app = this, n = COLOR_NAMES.length;
+    pushModal({
+      lock: true, sel: Math.max(0, COLOR_NAMES.indexOf(this.color)),
+      key(k) {
+        const d = isDigit(k.id) && !k.shift && !k.alpha ? Number(k.id) : 0;
+        if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
+        else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
+        else if (d >= 1 && d <= n) { app.color = COLOR_NAMES[d - 1]; popModal(); }
+        else if (k.id === 'EXE') { app.color = COLOR_NAMES[this.sel]; popModal(); }
+        else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+      },
+      draw() {
+        lcd.rect(28, 40, 328, 140, '#fff'); lcd.frame(28, 40, 328, 140, '#0000a0', 3);
+        lcd.text(36, 48, 'Color', { color: TITLE });
+        COLOR_NAMES.forEach((c, j) => {
+          const x = j < 4 ? 32 : 198, y = 74 + (j % 4) * 24, on = j === this.sel;
+          if (on) lcd.rect(x, y, 130, 24, HILITE);
+          lcd.text(x + 2, y + 2, (j + 1) + ':' + c, { h: 19, color: on ? '#fff' : '#000' });
+          lcd.rect(x + 132, y + 3, 22, 18, COLORS[c]);
+        });
+      }
+    });
+  },
+
   key(k) {
+    if (k.shift && k.id === '5' && !this.field && !(this.g && this.g.input)) { this.format(); return; }
     if (this.page === 'list') this.keyList(k);
     else if (this.page === 'coef') this.keyCoef(k);
     else this.keyGraph(k);
@@ -211,33 +238,47 @@ const conicApp = {
     else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
     else if (k.id === 'EXE') { this.fix(); this.page = 'coef'; this.row = 0; this.field = null; }
   },
+  // Маленький рисунок кривой: оси и сама кривая
+  pic(id, x, y) {
+    const g = lcd.g, w = 40, h = 28, cx = x + w / 2, cy = y + h / 2;
+    const PIC = {
+      px1: { A: 0.6, K: 0, H: -1.2 }, px2: { A: 0.6, B: 0, C: -1.2 }, py1: { A: 0.6, H: 0, K: -1 }, py2: { A: 0.6, B: 0, C: -1 },
+      c1: { H: 0, K: 0, R: 1.5 }, c2: { A: 1, B: 0, C: 0, D: -2.25 }, e: { A: 2.2, B: 1.3, H: 0, K: 0 },
+      hx: { A: 1, B: 0.8, H: 0, K: 0 }, hy: { A: 0.7, B: 1, H: 0, K: 0 }
+    };
+    lcd.rect(x, y, w, h, '#fff'); lcd.frame(x, y, w, h, '#0000c0', 1);
+    lcd.clip(x + 1, y + 1, w - 2, h - 2);
+    lcd.line(x, cy, x + w, cy, '#888', 1); lcd.line(cx, y, cx, y + h, '#888', 1);
+    g.strokeStyle = '#0000c0'; g.lineWidth = 1.5; g.setLineDash([]);
+    for (const path of conPaths(conCurve(id, PIC[id]), { x0: -3, x1: 3, y0: -2.1, y1: 2.1 })) {
+      g.beginPath();
+      path.forEach(([u, v], i) => { const px = cx + u * 6.7, py = cy - v * 6.7; if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+      g.stroke();
+    }
+    lcd.unclip();
+  },
+  // Три целые строки одинаковой высоты под заголовком
   drawList() {
     statusBar(stdTags());
-    const rows = [];
-    let y = 0;
-    for (const f of CON_FORMS) {
-      const lay = layStatic(f.row), a = Math.max(12, lay.a), d = Math.max(12, lay.d);
-      const h = Math.ceil(a + d) + 4;
-      rows.push({ f, lay, a, h, y });
-      y += h;
+    const n = CON_FORMS.length;
+    this.off = Math.max(0, Math.min(n - 3, Math.max(Math.min(this.off, this.sel), this.sel - 2)));
+    lcd.text(0, 24, 'Select Equation', { color: TITLE });
+    for (let r = 0; r < 3; r++) {
+      const i = this.off + r, f = CON_FORMS[i], y = 48 + r * 48, on = i === this.sel;
+      // длинные и высокие записи (с дробями) ужимаются так, чтобы строка была видна целиком
+      const lay = layStatic(f.row), h = lay.a + lay.d, q = Math.min(1, (LW - 76) / lay.w, 40 / h), g = lcd.g;
+      if (on) lcd.rect(0, y, LW, 48, HILITE);
+      g.save();
+      g.translate(4, y + 24 + (lay.a - lay.d) / 2 * q);
+      g.scale(q, q);
+      drawLay(lay, 0, 0, on ? '#fff' : '#0000c0');
+      g.restore();
+      this.pic(f.id, LW - 64, y + 10);
+      lcd.log.push(f.text);
     }
-    const vh = LH - 24, cur = rows[this.sel];
-    if (cur.y + cur.h > this.off + vh) this.off = cur.y + cur.h - vh;
-    if (cur.y < this.off) this.off = cur.y;
-    lcd.clip(0, 24, LW, vh);
-    rows.forEach((r, i) => {
-      const ry = 24 + r.y - this.off;
-      if (ry + r.h < 24 || ry > LH) return;
-      const on = i === this.sel;
-      if (on) lcd.rect(0, ry, LW, r.h, HILITE);
-      drawLay(r.lay, 4, ry + 2 + r.a, on ? '#fff' : '#000');
-      lcd.log.push(r.f.text);
-    });
-    lcd.unclip();
-    // стрелки «есть ещё»: белые, если попадают на выделенную строку
-    const over = (py) => py >= 24 + cur.y - this.off && py < 24 + cur.y + cur.h - this.off;
-    if (this.off > 0) lcd.glyph('▲', LW - 9, 34, 12, over(34) ? '#fff' : '#000');
-    if (this.off + vh < y) lcd.glyph('▼', LW - 9, LH - 10, 12, over(LH - 10) ? '#fff' : '#000');
+    if (this.off > 0) lcd.glyph('▲', LW - 10, 58, 14, this.sel === this.off ? '#fff' : '#e000e0');
+    if (this.off + 3 < n) lcd.glyph('▼', LW - 10, 182, 14, this.sel === this.off + 2 ? '#fff' : '#e000e0');
+    lcd.fmenu([{ l: 'RECT', k: 'cmd' }]);
   },
 
   // ---------- коэффициенты ----------
@@ -423,11 +464,11 @@ const conicApp = {
   // ---------- рисование ----------
   drawGraph() {
     const s = this.g, g = lcd.g, q = s.q;
-    statusBar(stdTags());
+    if (s.st === 'trace' || (s.st === 'result' && s.res.pts)) statusMsg('[EXE]:Show coordinates'); else statusBar(stdTags());
     lcd.clip(0, GA.top, LW, LH - GA.top);
     drawAxes();
     const bx = { x0: P2X(0), x1: P2X(LW), y0: P2Y(GA.bottom), y1: P2Y(GA.top) };
-    g.strokeStyle = COLORS.Blue; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]);
+    g.strokeStyle = COLORS[this.color]; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]);
     for (const path of conPaths(q, bx)) {
       g.beginPath();
       path.forEach(([x, y], i) => { const px = clampP(X2P(x)), py = clampP(Y2P(y)); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
@@ -445,20 +486,26 @@ const conicApp = {
       g.stroke();
     }
     lcd.unclip();
+    // уравнение — вверху слева
+    if (S.graphFunc !== 'Off') {
+      const lay = layRow(CON_FORMS[this.sel].row, 1, true, false);
+      lcd.rect(1, GA.top + 1, lay.w + 6, lay.a + lay.d + 2, '#fff');
+      drawLay(lay, 4, GA.top + 2 + lay.a, COLORS[this.color]);
+    }
 
     const fmt = (v) => (Number.isFinite(v) ? fmtFit(v, 13) : 'ERROR');
     const hide = S.coord === 'Off';
     if (s.st === 'trace') {
       const tr = s.tr, y = this.yAt(tr.x, tr.br);
-      if (Number.isFinite(y)) drawPointer(X2P(tr.x), Y2P(y), COLORS.Blue);
+      if (Number.isFinite(y)) drawPointer(X2P(tr.x), Y2P(y), COLORS[this.color]);
       if (!s.input && !hide) drawCoords('X=' + fmt(tr.x), 'Y=' + fmt(y), null, !!s.menu);
     } else if (r) {
       if (r.pts) {
         const p = r.pts[r.i];
         drawPointer(X2P(p.x), Y2P(p.y), '#000');
-        drawCoords(hide ? null : 'X=' + fmt(p.x), hide ? null : 'Y=' + fmt(p.y), r.label, !!s.menu);
-      } else if (r.type === 'val') drawCoords(r.label + '=' + fmt(r.value), null, null, !!s.menu);
-      else if (r.type === 'line') drawCoords(conLineEq(r.lines[0]), null, r.label, !!s.menu);
+        drawCoords(hide ? null : 'X=' + fmt(p.x), hide ? null : 'Y=' + fmt(p.y), r.label, !!s.menu, true);
+      } else if (r.type === 'val') drawCoords((r.label === 'LENGTH' ? 'L' : r.label) + '=' + fmt(r.value), null, r.label === 'LENGTH' ? r.label : null, !!s.menu, true);
+      else if (r.type === 'line') drawCoords(conLineEq(r.lines[0]), null, r.label, !!s.menu, true);
       else drawCoords(conLineEq(r.lines[1]), null, conLineEq(r.lines[0]), !!s.menu);
     }
     if (s.input) {
@@ -478,14 +525,15 @@ const conicApp = {
     else this.drawGraph();
   },
 
-  save() { return { sel: this.sel, vals: this.vals }; },
+  save() { return { sel: this.sel, vals: this.vals, color: this.color }; },
   load(st) {
+    if (COLORS[st.color]) this.color = st.color;
     if (Number.isInteger(st.sel) && st.sel >= 0 && st.sel < CON_FORMS.length) this.sel = st.sel;
     for (const f of CON_FORMS) {
       const src = st.vals && st.vals[f.id], v = this.vals[f.id] || (this.vals[f.id] = {});
       for (const n of f.coefs) v[n] = src && Number.isFinite(src[n]) ? src[n] : 0;
     }
   },
-  reset() { this.vals = {}; this.fix(); this.sel = 0; this.off = 0; this.page = 'list'; this.g = null; this.field = null; }
+  reset() { this.color = 'Blue'; this.vals = {}; this.fix(); this.sel = 0; this.off = 0; this.page = 'list'; this.g = null; this.field = null; }
 };
 UI.apps.conic = conicApp;

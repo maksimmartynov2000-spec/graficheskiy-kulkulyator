@@ -210,6 +210,8 @@ function recGraph(tb, kind, useSum) {
     return { k, f, color: COLORS[REC_COLORS[k]], x: recData.str[k], path: [[recData.str[k], 0]] };
   });
   const orig = { ...VW };
+  tb.last = [kind, useSum];
+  let wi = 0;                          // какая последовательность шагает в WEB-GPH
   pushModal({
     menu: null, tr: null,
     auto() {
@@ -249,6 +251,7 @@ function recGraph(tb, kind, useSum) {
         if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
         if (k.id === 'EXIT') { this.menu = null; return; }
       }
+      if (f === 5 && k.shift) { popModal(); return; }
       if (f === 0) { if (kind !== 'web' && series.length) { this.menu = null; this.tr = this.tr ? null : { s: 0, r: 0 }; } return; }
       if (f === 1) { this.menu = this.zoomMenu(); return; }
       if (f === 2) { openVWindow(); return; }
@@ -265,11 +268,13 @@ function recGraph(tb, kind, useSum) {
         return;
       }
       switch (k.id) {
-        case 'EXE': if (kind === 'web') webs.forEach(recWebStep); break;
+        case 'EXE': if (kind === 'web') recWebStep(webs[wi]); break;
         case 'LEFT': vwPan(-24, 0); break;
         case 'RIGHT': vwPan(24, 0); break;
-        case 'UP': vwPan(0, 24); break;
-        case 'DOWN': vwPan(0, -24); break;
+        case 'UP': case 'DOWN':
+          if (webs.length > 1) wi = (wi + (k.id === 'UP' ? webs.length - 1 : 1)) % webs.length;
+          else vwPan(0, k.id === 'UP' ? 24 : -24);
+          break;
         case 'ADD': vwZoom(2, 2); break;
         case 'SUB': vwZoom(0.5, 0.5); break;
         case 'EXIT': case 'AC': popModal(); break;
@@ -278,6 +283,7 @@ function recGraph(tb, kind, useSum) {
     },
     draw() {
       const g = lcd.g;
+      if (kind === 'web') statusMsg('Press [EXE]');
       lcd.rect(0, 23, LW, LH - 23, '#fff');
       lcd.clip(0, GA.top, LW, LH - GA.top);
       drawAxes();
@@ -289,7 +295,7 @@ function recGraph(tb, kind, useSum) {
           g.beginPath(); g.moveTo(X2P(P2X(0)), clampP(Y2P(P2X(0)))); g.lineTo(X2P(P2X(LW)), clampP(Y2P(P2X(LW)))); g.stroke();   // y = x
           for (const w of webs) {
             strokePts(sampleY(w.f), w.color, 'Normal');
-            strokePts(w.path.map((p) => [clampP(X2P(p[0])), clampP(Y2P(p[1]))]), w.color, 'Thin');
+            strokePts(w.path.map((p) => [clampP(X2P(p[0])), clampP(Y2P(p[1]))]), COLORS.Magenta, 'Thin');
           }
         } else {
           for (const s of series) {
@@ -307,7 +313,7 @@ function recGraph(tb, kind, useSum) {
         if (Number.isFinite(p[1])) drawPointer(X2P(p[0]), Y2P(p[1]), s.color);
         if (S.coord !== 'Off') drawCoords('n=' + fmt(p[0]), s.label + '=' + fmt(p[1]), null, !!this.menu);
       } else if (kind === 'web' && webs.length) {
-        const w = webs[0], p = w.path[w.path.length - 1];
+        const w = webs[wi], p = w.path[w.path.length - 1];
         drawPointer(X2P(p[0]), Y2P(p[1]), w.color);
         if (S.coord !== 'Off') drawCoords('X=' + fmt(p[0]), 'Y=' + fmt(p[1]), null, !!this.menu);
       }
@@ -338,8 +344,8 @@ const recurApp = {
   fs() { return recData.f[recData.type]; },
   insMenu() {
     const items = [mi('n', 'n')];
-    if (recData.type !== 'an') REC_AN.forEach((t) => items.push(mi(t, t)));
-    if (recData.type === 'an+2') REC_AN1.forEach((t) => items.push(mi(t, t)));
+    // у aₙ₊₂ рядом с каждым членом стоит следующий: F2 — aₙ, F3 — aₙ₊₁
+    if (recData.type !== 'an') REC_AN.forEach((t, i) => { items.push(mi(t, t)); if (recData.type === 'an+2') items.push(mi(REC_AN1[i], REC_AN1[i])); });
     return items;
   },
 
@@ -349,12 +355,13 @@ const recurApp = {
     this.ed = new MathEd(S.io === 'Math');
     if (keep && (this.ed.math || q.row.every((t) => typeof t === 'string'))) this.ed.set(q.row, atStart);
     this.ed.sx = 0;
+    this.menu = new FMenu(this.insMenu()); this.menuKind = 'ins';       // при вводе на F1–F6 сразу n, aₙ, bₙ…
   },
   stopEdit() { this.ed = null; this.menu = this.base; this.menuKind = 'base'; this.base.reset(); },
   commit() {
     const q = this.fs()[this.cur], ed = this.ed;
     if (ed.empty) { this.stopEdit(); return; }
-    parse(recTokens(ed.tokens()));     // при ошибке — Syntax ERROR, остаёмся в редакторе
+    edParse(ed, recTokens);     // при ошибке — Syntax ERROR, остаёмся в редакторе
     if (!q.row.length) q.sel = true;
     q.row = ed.get();
     q.math = ed.math;
@@ -376,7 +383,7 @@ const recurApp = {
     const fs = this.fs();
     const toks = fs.map((q) => (q.row.length ? rowTokens(q.row) : null));
     const shown = [0, 1, 2].filter((k) => toks[k] && fs[k].sel);
-    if (!shown.length) fail('No Variable');
+    if (!shown.length) fail('No item is\nselected');
     const res = recTable(recData.type, toks, { start: recData.start, end: recData.end, first: recData.first, init: recData.init });
     const cols = [{ head: REC_INDEX[recData.type], vals: res.n, color: '#000' }];
     for (const k of shown) {
@@ -420,16 +427,15 @@ const recurApp = {
     if (ed) {
       if (f >= 0) {
         if (k.shift) return;
-        if (this.menuKind !== 'base') { const it = this.menu.press(f); if (it && it.ins !== undefined) edInsert(ed, it.ins); return; }
-        // во время ввода из основного меню работает только вставка (F4 и её подменю)
-        if (f === 3 || this.base.depth > 1) { const it = this.base.press(f); if (it && it.ins !== undefined) edInsert(ed, it.ins); }
+        const it = this.menu.press(f);
+        if (it && it.ins !== undefined) edInsert(ed, it.ins);
         return;
       }
       switch (k.id) {
         case 'EXE': this.commit(); return;
         case 'EXIT':
-          if (this.menuKind !== 'base') { if (!this.menu.back()) { this.menu = this.base; this.menuKind = 'base'; } }
-          else if (!this.base.back()) this.stopEdit();
+          if (this.menuKind === 'optn') { if (!this.menu.back()) { this.menu = new FMenu(this.insMenu()); this.menuKind = 'ins'; } }
+          else this.stopEdit();
           return;
         case 'AC': if (ed.empty) this.stopEdit(); else ed.clear(); return;
         case 'OPTN': this.menu = new FMenu(FN_OPTN); this.menuKind = 'optn'; return;
@@ -469,7 +475,11 @@ const recurApp = {
 
   tkey(k) {
     const tb = this.tb, f = fIndex(k);
-    if (f >= 0) { if (!k.shift) { const it = this.tmenu.press(f); if (it && it.fn) it.fn(); } return; }
+    if (f >= 0) {
+      if (k.shift && f === 5 && tb.last) recGraph(tb, ...tb.last);           // SHIFT F6 — таблица ⇔ график
+      else if (!k.shift) { const it = this.tmenu.press(f); if (it && it.fn) it.fn(); }
+      return;
+    }
     const nr = tb.cols[0].vals.length, nc = tb.cols.length;
     switch (k.id) {
       case 'UP': tb.r = (tb.r + nr - 1) % nr; break;
@@ -491,7 +501,16 @@ const recurApp = {
   // ---------- рисование ----------
   draw() {
     statusBar(stdTags());
-    if (this.mode === 'table') this.drawTable(); else this.drawList();
+    if (this.mode === 'table') this.drawTable();
+    else if (!this.ed && this.base.depth > 1 && this.base.top.items.length === 3) this.drawType();
+    else this.drawList();
+  },
+  // F3(TYPE): список видов
+  drawType() {
+    const A = recLabel(0, 'an'), A1 = recLabel(0, 'an+1'), A2 = recLabel(0, 'an+2');
+    lcd.text(0, 24, 'Select Type');
+    [`F1:${A}=An+B`, `F2:${A1}=A${A}+Bn+C`, `F3:${A2}=A${A1}+B${A}+··`].forEach((s, i) => lcd.text(0, 72 + i * 24, s));
+    lcd.fmenu(this.menu.labels());
   },
   drawList() {
     lcd.text(0, 24, 'Recursion');

@@ -8,6 +8,7 @@ const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", Roboto, "No
 const COLORS = { Black: '#000000', Blue: '#0000ff', Red: '#ff0000', Magenta: '#ff00ff', Green: '#00a400', Cyan: '#00b4e6', Yellow: '#e6c200' };
 const COLOR_NAMES = Object.keys(COLORS);
 const HILITE = '#000000';             // фон выделенной строки
+const TITLE = '#0000d8';              // заголовки экранов — синие
 
 const lcd = {
   cv: null, g: null, kx: 1, ky: 1, log: [],
@@ -81,6 +82,7 @@ const lcd = {
       case G.GRA: txt('g', 14, cx, cy - 3 * u); return true;
       case G.PERM: txt('P', 21, cx, cy + 7.5 * u, 900); return true;
       case G.COMB: txt('C', 21, cx, cy + 7.5 * u, 900); return true;
+      case G.DMS: txt('°', 24, cx, cy + 8 * u); return true;
       case G.BOX: g.strokeStyle = color; g.lineWidth = 1.2 * u; g.strokeRect(cx - 5 * u, cy - 7 * u, 10 * u, 14 * u); return true;
       case '▶': tri([[-5, -7], [6, 0], [-5, 7]]); return true;
       case '◀': tri([[5, -7], [-6, 0], [5, 7]]); return true;
@@ -168,7 +170,7 @@ const lcd = {
   },
 
   // Строка состояния: батарея, значок SHIFT/ALPHA, метки режима
-  status(tags, mod) {
+  status(tags, mod, right) {
     const g = this.g;
     this.rect(0, 0, LW, 22, '#fff');
     // батарея
@@ -190,6 +192,15 @@ const lcd = {
       this.rrect(x + .5, 4.5, w, 13, 2.5, '#fff', '#000', 1);
       this.mini(x + 0.5 + w / 2, 5.8, t, { px: 10.5, align: 'c' });
       x += w + 3;
+    }
+    // метки у правого края — белым по чёрному (Financial: 365, →End)
+    x = LW - 3;
+    for (const t of [...(right || [])].reverse()) {
+      const w = this.miniW(t, { px: 10.5 }) + 7;
+      x -= w;
+      this.rrect(x, 4, w, 14, 2.5, '#000');
+      this.mini(x + w / 2, 5.8, t, { px: 10.5, align: 'c', color: '#fff' });
+      x -= 2;
     }
     this.line(0, 22.5, LW, 22.5, '#000', 1);
     g.textAlign = 'center';

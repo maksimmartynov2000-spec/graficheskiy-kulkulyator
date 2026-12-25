@@ -159,8 +159,8 @@ if (process.argv.includes('web')) {
     await c.keys('MENU 8');
     await has('Recursion', 'экран формул');
     await has('TABLE', 'меню режима');
-    // aₙ₊₁ = 2aₙ + 1: F4 — вставка, F2 — aₙ
-    await c.keys('2 F4 F2 ADD 1 EXE');
+    // aₙ₊₁ = 2aₙ + 1: при вводе F2 — aₙ
+    await c.keys('2 F2 ADD 1 EXE');
     w.eq(await app('a.ed === null && a.base.depth'), 1, 'после EXE ввод закончен, меню вернулось');
     // Start 1, End 6, начальный член a1 = 1
     await c.keys('F5 1 EXE 6 EXE F2 1 EXE');
@@ -202,7 +202,7 @@ if (process.argv.includes('web')) {
     await has('n', 'заголовок столбца номеров');
     await c.keys('EXIT');
     // тип aₙ₊₂: Фибоначчи
-    await c.keys('F3 F3 F4 F5 ADD F2 EXE');
+    await c.keys('F3 F3 F4 F3 ADD F2 EXE');
     w.eq(await app('window.__calc.UI.apps.recur.fs()[0].row.length'), 3, 'формула aₙ₊₂ = aₙ₊₁ + aₙ записана');
     await c.keys('F5 1 EXE 8 EXE F2 1 EXE 1 EXE EXIT F6');
     w.eq(await app('a.tb.res.seq[0].join()'), '1,1,2,3,5,8,13,21', 'Фибоначчи');
@@ -217,7 +217,7 @@ if (process.argv.includes('web')) {
     await c.keys('EXIT');
     // удаление формулы и пустая таблица
     await c.keys('DEL F1 F6');
-    await has('No Variable', 'без формул таблица не строится');
+    await has('No item is', 'без формул таблица не строится');
     await c.keys('EXIT');
     // ошибка в формуле не закрывает редактор
     await c.keys('2 ADD EXE');

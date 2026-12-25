@@ -8,7 +8,7 @@ S.payment = 'End'; S_DEF.payment = 'End';          // Payment: платёж в �
 S.dateMode = '365'; S_DEF.dateMode = '365';        // Date Mode: дней в году
 S.periods = 'Annual'; S_DEF.periods = 'Annual';    // Periods/YR.: купонов в год (облигации)
 if (typeof SETUP_DEF !== 'undefined') {
-  SETUP_DEF.payment = ['Payment', ['Begin', 'End']];
+  SETUP_DEF.payment = ['Payment', ['Begin', 'End'], { Begin: 'BEGIN', End: 'END' }];
   SETUP_DEF.dateMode = ['Date Mode', ['365', '360']];
   SETUP_DEF.periods = ['Periods/YR.', ['Annual', 'Semi']];
 }
@@ -107,7 +107,7 @@ const finMargin = (cst, sel) => { if (sel === 0) finBad(); return finNum(r15((1 
 // Денежный поток cf[0], cf[1], … через равные периоды, ставка I% за период
 function finNpv(I, cf, upto) {
   const q = 1 + I / 100;
-  if (!cf.length) fail('Dimension ERROR');
+  if (!cf.length) fail('No Data');
   if (!(q > 0)) finBad();
   let s = 0;
   const last = upto === undefined ? cf.length - 1 : upto;
@@ -116,12 +116,12 @@ function finNpv(I, cf, upto) {
 }
 const finNfv = (I, cf) => finNum(finNpv(I, cf) * Math.pow(1 + I / 100, cf.length - 1));
 function finIrr(cf) {
-  if (cf.length < 2) fail('Dimension ERROR');
+  if (cf.length < 2) fail('Not Enough Elements');
   return finNum(r15(finRoot((x) => { let s = 0; for (let k = 0; k < cf.length; k++) s += cf[k] * Math.exp(-k * Math.log1p(x)); return s; }) * 100));
 }
 // Срок окупаемости (с дисконтированием и линейной поправкой внутри периода)
 function finPbp(I, cf) {
-  if (!cf.length) fail('Dimension ERROR');
+  if (!cf.length) fail('No Data');
   if (cf[0] >= 0) return 0;
   let prev = finNpv(I, cf, 0);
   for (let n = 0; n + 1 < cf.length; n++) {
@@ -147,7 +147,9 @@ function finFromDayNo(n) {
 function finDays(d1, d2, mode) {
   finDateOk(d1); finDateOk(d2);
   if (mode !== '360') return finDayNo(d2) - finDayNo(d1);
-  const a = Math.min(d1.d, 30), b = d2.d === 31 && a === 30 ? 30 : d2.d;
+  const feb = (q) => q.m === 2 && q.d === finMonthLen(2, q.y);      // последний день февраля считается 30-м
+  const a = feb(d1) ? 30 : Math.min(d1.d, 30);
+  const b = feb(d1) && feb(d2) ? 30 : d2.d === 31 && a === 30 ? 30 : d2.d;
   return (d2.y - d1.y) * 360 + (d2.m - d1.m) * 30 + (b - a);
 }
 // Дата через D дней (в году из 360 дней такой расчёт не делается — как у оригинала)
@@ -190,10 +192,25 @@ function finDep(kind, v) {
   return { val: finNum(val), rdv: finNum(rdv) };
 }
 
+// Коэффициенты по годам: [j, списание, остаток]
+function finDepTable(kind, v) {
+  const N = v.n + (v.YR1 !== 12 ? 1 : 0), out = [];
+  let left = v.PV - v.FV;
+  finDep(kind, v);                                               // проверка данных
+  for (let j = 1; j <= N && j <= 999; j++) {
+    const r = finDep(kind, { ...v, j });
+    left = r.rdv === null ? left - r.val : r.rdv;
+    if (Math.abs(left) < 1e-9 * Math.max(1, Math.abs(v.PV - v.FV))) left = 0;
+    out.push([j, r.val, left]);
+  }
+  return out;
+}
+
 // Облигация: d1 — покупка, d2 — погашение, M купонов в год. → число оставшихся купонов N,
 // дней в купонном периоде D, прошло A, осталось B до ближайшего купона
 function finBondParts(d1, d2, M, mode) {
   finDateOk(d1); finDateOk(d2);
+  if (d1.y < 1902 || d2.y > 2097) finBad();       // для облигаций — с 1902 по 2097 год
   if (!(finDayNo(d2) > finDayNo(d1))) finBad();
   let N = 0, prev = d2, next = d2;
   do { N++; next = prev; prev = finAddMonths(d2, -N * 12 / M); } while (finDayNo(prev) > finDayNo(d1) && N < 2400);
@@ -227,13 +244,13 @@ function finBond(what, v, mode, periods) {
 }
 
 // ---------- экраны ----------
-const FIN_T0 = { n: 0, I: 0, PV: 0, PMT: 0, FV: 0, PY: 12, CY: 12, PM1: 1, PM2: 1, j: 1, YR1: 12 };
+const FIN_T0 = { n: 0, I: 0, PV: 0, PMT: 0, FV: 0, PY: 12, CY: 12, PM1: 0, PM2: 0, j: 1, YR1: 12 };
 const FIN_C0 = { Cst: 0, Sel: 0, Mrg: 0 };
-const FIN_D0 = { m1: 1, d1: 1, y1: 2020, m2: 1, d2: 1, y2: 2020, D: 0 };
-const FIN_B0 = { RDV: 100, CPN: 0, PRC: 0, YLD: 0 };
+const FIN_D0 = { m1: 1, d1: 1, y1: 1997, m2: 1, d2: 1, y2: 1997, D: 1 };
+const FIN_B0 = { RDV: 0, CPN: 0, PRC: 0, YLD: 0 };
 const FIN_PAGES = [
-  [['simple', 'SIMPLE', 'Simple Interest'], ['compound', 'COMPOUND', 'Compound Interest'], ['cash', 'CASH', 'Cash Flow'], ['amort', 'AMORTZN', 'Amortization'], ['conv', 'CONVERT', 'Conversion']],
-  [['cost', 'COST', 'Cost/Sell/Margin'], ['days', 'DAYS', 'Days Calculation'], ['dep', 'DEPREC', 'Depreciation'], ['bond', 'BOND', 'Bond Calculation'], null]
+  [['simple', 'SIMPLE', 'Simple Interest'], ['compound', 'COMPND', 'Compound Interest'], ['cash', 'CASH', 'Cash Flow'], ['amort', 'AMORTZN', 'Amortization'], ['conv', 'CONVERT', 'Conversion']],
+  [['cost', 'COST', 'Cost/Sel/Margin'], ['days', 'DAYS', 'Days Calculation'], ['dep', 'DEPREC', 'Depreciation'], ['bond', 'BOND', 'Bond Calculation'], null]
 ];
 
 // Столбец платежей (List n): правка значений денежного потока
@@ -284,6 +301,42 @@ function finListEdit(n) {
   });
 }
 
+// Дата на экране: 01M01D1997Y(WED)
+const finDateStr = (q) => String(q.m).padStart(2, '0') + 'M' + String(q.d).padStart(2, '0') + 'D' + q.y + 'Y(' + ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(finDayNo(q) * 86400000).getUTCDay()] + ')';
+
+// Таблица списаний по годам
+function finDepView(kind, rows) {
+  pushModal({
+    r: 0, c: 0, top: 0,
+    key(k) {
+      if (k.id === 'UP') this.r = Math.max(0, this.r - 1);
+      else if (k.id === 'DOWN' || k.id === 'EXE') this.r = Math.min(rows.length - 1, this.r + 1);
+      else if (k.id === 'LEFT') this.c = Math.max(0, this.c - 1);
+      else if (k.id === 'RIGHT') this.c = Math.min(2, this.c + 1);
+      else if (k.id === 'F1') { popModal(); finApp.repeat(); return; }
+      else if (k.id === 'EXIT' || k.id === 'AC') { popModal(); return; }
+      if (this.r < this.top) this.top = this.r;
+      if (this.r > this.top + 3) this.top = this.r - 3;
+    },
+    draw() {
+      lcd.rect(0, 23, LW, LH - 23, '#fff');
+      lcd.text(0, 24, 'Depreciation', { color: TITLE });
+      const ink = ['#000', COLORS.Red, '#000'];
+      const put = (x, y, s, o) => lcd.text(x + 122 - [...s].length * 15, y, s, { h: 20, ...o });
+      ['j', kind, 'RDV'].forEach((s, c) => put(c * 126, 48, s, { color: ink[c] }));
+      lcd.line(4, 70.5, LW - 4, 70.5, '#000', 1);
+      for (let i = 0; i < 4 && this.top + i < rows.length; i++) rows[this.top + i].forEach((v, c) => {
+        const on = this.top + i === this.r && c === this.c;
+        if (on) lcd.rect(c * 126 + 2, 72 + i * 23, 122, 22, HILITE);
+        put(c * 126, 73 + i * 23, fmtFit(v, 8), { color: on ? '#fff' : ink[c] });
+      });
+      const s = fmtNum(rows[this.r][this.c]);
+      lcd.text(LW - 4 - [...s].length * 18, 167, s);
+      lcd.fmenu([{ l: 'REPEAT', k: 'cmd' }]);
+    }
+  });
+}
+
 const finApp = {
   page: 0, scr: 'menu', sel: 0, top: 0, field: null, res: null, menu: null, defs: null,
   t: { ...FIN_T0 }, c: { ...FIN_C0 }, d: { ...FIN_D0 }, b: { ...FIN_B0 }, cf: { list: 1 },
@@ -297,24 +350,24 @@ const finApp = {
     const t = this.t, c = this.c, d = this.d, b = this.b, cf = this.cf;
     const F = (o, k, l, list) => ({ o, k, l, list: !!list });
     const tvm = [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'PMT', 'PMT'), F(t, 'FV', 'FV'), F(t, 'PY', 'P/Y'), F(t, 'CY', 'C/Y')];
-    const date = (x) => [F(d, 'm' + x, 'd' + x + ':M'), F(d, 'd' + x, 'd' + x + ':D'), F(d, 'y' + x, 'd' + x + ':Y')];
+    const date = (x) => [{ o: d, k: 'm' + x, l: 'd' + x, date: x }];
     const begin = () => S.payment === 'Begin';
-    const pay = () => (begin() ? 'Bgn' : 'End');
+    const pay = () => ['→' + (begin() ? 'Bgn' : 'End')], year = () => [S.dateMode];
     const D1 = () => ({ m: d.m1, d: d.d1, y: d.y1 }), D2 = () => ({ m: d.m2, d: d.d2, y: d.y2 });
-    const flows = () => { const a = mem.lists[cf.list - 1]; if (!a || !a.length) fail('Dimension ERROR'); return a.map((x) => x.v); };
+    const flows = () => { const a = mem.lists[cf.list - 1]; if (!a || !a.length) fail('No Data'); return a.map((x) => x.v); };
     const show = (rows) => this.show(rows);
-    const dateStr = (q) => q.m + '/' + q.d + '/' + q.y;
+    const dateStr = finDateStr;
     // найти переменную сложных процентов и записать её в своё поле
     const solve = (what, label) => mi(label, () => { const x = finTvm(what, t, begin()); t[what] = x; show([[label, x]]); });
     const amort = (key, label) => mi(label, () => show([[label, finAmort(t, begin())[key]]]));
-    const dep = (kind) => mi(kind, () => { const r = finDep(kind, t); show(r.rdv === null ? [[kind, r.val]] : [[kind, r.val], ['RDV', r.rdv]]); });
+    const dep = (kind) => mi(kind, () => { const r = finDep(kind, t); show([[kind, r.val]]); this.menu = new FMenu([mi('REPEAT', () => this.repeat()), null, null, null, null, mi('TABLE', () => finDepView(kind, finDepTable(kind, t)))]); });
     this.defs = {
       simple: {
-        title: () => 'Simple Interest', fields: tvm.slice(0, 3),
+        title: () => 'Simple Interest', tags: year, fields: tvm.slice(0, 3),
         menu: [mi('SI', () => show([['SI', finSimple(t.n, t.I, t.PV, S.dateMode).SI]])), mi('SFV', () => show([['SFV', finSimple(t.n, t.I, t.PV, S.dateMode).SFV]]))]
       },
       compound: {
-        title: () => 'Compound Interest:' + pay(), fields: tvm,
+        title: () => 'Compound Interest', tags: pay, fields: tvm,
         menu: [solve('n', 'n'), solve('I', 'I%'), solve('PV', 'PV'), solve('PMT', 'PMT'), solve('FV', 'FV'), mi('AMORTZN', () => this.open('amort'))]
       },
       cash: {
@@ -322,20 +375,20 @@ const finApp = {
         menu: [
           mi('NPV', () => show([['NPV', finNpv(t.I, flows())]])), mi('IRR', () => show([['IRR', finIrr(flows())]])),
           mi('PBP', () => show([['PBP', finPbp(t.I, flows())]])), mi('NFV', () => show([['NFV', finNfv(t.I, flows())]])),
-          mi('◀LIST', () => finListEdit(cf.list)),
+          mi('▶LIST', () => finListEdit(cf.list)),
           mi('LIST', () => numDialog('Cash Flow', [['List', cf.list]], (v) => { this.put({ o: cf, k: 'list', list: true }, v[0]); }))
         ]
       },
       amort: {
-        title: () => 'Amortization:' + pay(), fields: [F(t, 'PM1', 'PM1'), F(t, 'PM2', 'PM2'), ...tvm],
-        menu: [amort('BAL', 'BAL'), amort('INT', 'INT'), amort('PRN', 'PRN'), amort('SINT', 'ΣINT'), amort('SPRN', 'ΣPRN'), mi('COMPOUND', () => this.open('compound'))]
+        title: () => 'Amortization', tags: pay, fields: [F(t, 'PM1', 'PM1'), F(t, 'PM2', 'PM2'), ...tvm],
+        menu: [amort('BAL', 'BAL'), amort('INT', 'INT'), amort('PRN', 'PRN'), amort('SINT', 'ΣINT'), amort('SPRN', 'ΣPRN'), mi('COMPND', () => this.open('compound'))]
       },
       conv: {
         title: () => 'Conversion', fields: tvm.slice(0, 2),
         menu: [mi('▶EFF', () => show([['EFF', finEff(t.n, t.I)]])), mi('▶APR', () => show([['APR', finApr(t.n, t.I)]]))]
       },
       cost: {
-        title: () => 'Cost/Sell/Margin', fields: [F(c, 'Cst', 'Cst'), F(c, 'Sel', 'Sel'), F(c, 'Mrg', 'Mrg')],
+        title: () => 'Cost/Sel/Margin', fields: [F(c, 'Cst', 'Cst'), F(c, 'Sel', 'Sel'), F(c, 'Mrg', 'Mrg')],
         menu: [
           mi('COST', () => { c.Cst = finCost(c.Sel, c.Mrg); show([['Cst', c.Cst]]); }),
           mi('SELL', () => { c.Sel = finSell(c.Cst, c.Mrg); show([['Sel', c.Sel]]); }),
@@ -343,7 +396,7 @@ const finApp = {
         ]
       },
       days: {
-        title: () => 'Days Calculation', fields: [...date(1), ...date(2), F(d, 'D', 'D')],
+        title: () => 'Days Calculation', tags: year, fields: [...date(1), ...date(2), F(d, 'D', 'D')],
         menu: [
           mi('PRD', () => show([['PRD', finDays(D1(), D2(), S.dateMode)]])),
           mi('d1+D', () => show([['d1+D', dateStr(finDateAdd(D1(), d.D, S.dateMode))]])),
@@ -351,11 +404,11 @@ const finApp = {
         ]
       },
       dep: {
-        title: () => 'Depreciation', fields: [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'FV', 'FV'), F(t, 'j', 'j'), F(t, 'YR1', 'YR1')],
-        menu: [dep('SL'), dep('FP'), dep('SYD'), dep('DB')]
+        title: () => 'Depreciation', fields: [F(t, 'n', 'n'), F(t, 'I', 'I%'), F(t, 'PV', 'PV'), F(t, 'FV', 'FV'), F(t, 'j', 'j'), F(t, 'YR1', 'Y−1')],
+        menu: [dep('SL'), mi('FP', [dep('FP')]), dep('SYD'), dep('DB')]
       },
       bond: {
-        title: () => 'Bond Calculation', fields: [...date(1), ...date(2), F(b, 'RDV', 'RDV'), F(b, 'CPN', 'CPN'), F(b, 'PRC', 'PRC'), F(b, 'YLD', 'YLD')],
+        title: () => 'Bond Calculation', tags: () => [S.periods === 'Semi' ? 'Semi' : 'Annu', S.dateMode], fields: [...date(1), ...date(2), F(b, 'RDV', 'RDV'), F(b, 'CPN', 'CPN'), F(b, 'PRC', 'PRC'), F(b, 'YLD', 'YLD')],
         menu: [
           mi('PRC', () => { const r = finBond('PRC', { d1: D1(), d2: D2(), ...b }, S.dateMode, S.periods); b.PRC = r.PRC; show([['PRC', r.PRC], ['INT', r.INT], ['CST', r.CST]]); }),
           mi('YLD', () => { b.YLD = finBond('YLD', { d1: D1(), d2: D2(), ...b }, S.dateMode, S.periods); show([['YLD', b.YLD]]); })
@@ -372,8 +425,18 @@ const finApp = {
   show(rows) { this.res = rows; this.field = null; this.menu = new FMenu([mi('REPEAT', () => this.repeat())]); },
   repeat() { this.res = null; this.menu = new FMenu(this.form().menu); },
   put(fd, x) {
-    if (fd.list) { if (!Number.isInteger(x) || x < 1 || x > 26) fail('Argument ERROR'); }
+    if (fd.list) { if (!Number.isInteger(x) || x < 1 || x > 26) fail('Out of Domain'); }
     fd.o[fd.k] = x;
+  },
+  // Дата вводится в окне: месяц, день, год — после каждого EXE
+  askDate(fd, k) {
+    const x = fd.date, d = this.d;
+    askNumber(['Input a Date', '        ...Month'], 'M[1~12]: ', 1, 12, (m) => askNumber(['Input a Date', '          ...Day'], 'D[1~31]: ', 1, 31,
+      (day) => askNumber(['Input a Date', '         ...Year'], 'Y: ', 1901, 2099, (y) => {
+        finDateOk({ m, d: day, y });
+        Object.assign(d, { ['m' + x]: m, ['d' + x]: day, ['y' + x]: y });
+        this.move(1);
+      })), k);
   },
   move(dir) {
     const n = this.form().fields.length;
@@ -392,6 +455,7 @@ const finApp = {
     }
     if (this.res) {
       if (f === 0 || k.id === 'EXIT' || k.id === 'EXE') this.repeat();
+      else if (f > 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); }
       return;
     }
     const fields = this.form().fields;
@@ -400,11 +464,14 @@ const finApp = {
       return;
     }
     if (f >= 0) { const it = this.menu.press(f); if (it && it.fn) it.fn(); return; }
+    if (k.id === 'EXIT' && this.menu.back()) return;
     switch (k.id) {
       case 'UP': this.move(-1); break;
       case 'DOWN': case 'EXE': this.move(1); break;
       case 'EXIT': this.page = FIN_PAGES[0].some((p) => p && p[0] === this.scr) ? 0 : 1; this.scr = 'menu'; break;
-      default: if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
+      default:
+        if (fields[this.sel].date) { if (isDigit(k.id) && !k.alpha && !k.shift) this.askDate(fields[this.sel], k); return; }
+        if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
     }
   },
   tap(x, y) {
@@ -415,33 +482,35 @@ const finApp = {
   },
 
   row(y, label, val, on) {
-    lcd.text(0, y, label);
-    lcd.text(72, y, '=');
-    if (on && this.field) { this.field.draw(90, y + 12, LW - 94); return; }
-    lcd.text(90, y, typeof val === 'string' ? val : fmtFit(val, 16), on ? { inv: true } : undefined);
+    const edit = on && this.field, eq = Math.max(3, [...label].length) * 18, ink = { color: on && !edit ? '#fff' : '#000' };
+    if (on && !edit) lcd.rect(0, y, LW, 24, HILITE);
+    lcd.text(0, y, label, ink);
+    lcd.text(eq, y, '=', ink);
+    if (edit) this.field.draw(eq + 18, y + 12, LW - eq - 22);
+    else lcd.text(eq + 18, y, typeof val === 'string' ? val : fmtFit(val, 16), ink);
   },
   draw() {
-    statusBar(stdTags());
+    statusBar([dispTag()], this.scr !== 'menu' && this.form().tags ? this.form().tags() : null);
     if (this.scr === 'menu') {
       const page = FIN_PAGES[this.page];
-      lcd.text(0, 24, 'Financial(' + (this.page + 1) + '/2)');
-      page.forEach((it, i) => { if (it) lcd.text(18, 48 + i * 24, 'F' + (i + 1) + ':' + it[2]); });
-      lcd.text(18, 48 + 5 * 24, 'F6:Next Page');
+      lcd.text(0, 24, 'Financial(' + (this.page + 1) + '/2)', { color: TITLE });
+      page.forEach((it, i) => { if (it) lcd.text(0, 48 + i * 24, 'F' + (i + 1) + ':' + it[2]); });
+      lcd.text(0, 48 + 5 * 24, 'F6:Next Page');
       lcd.fmenu([...page.map((it) => it && { l: it[1], k: 'cmd' }), { l: '▷', k: 'cmd' }]);
       return;
     }
     const fm = this.form();
-    lcd.text(0, 24, fm.title());
+    lcd.text(0, 24, fm.title(), { color: TITLE });
     if (this.res) this.res.forEach(([label, val], i) => this.row(48 + i * 24, label, val, false));
     else {
       for (let r = 0; r < 6; r++) {
         const i = this.top + r;
         if (i >= fm.fields.length) break;
         const fd = fm.fields[i], v = fd.o[fd.k];
-        this.row(48 + r * 24, fd.l, fd.list ? 'List ' + v : v, i === this.sel);
+        this.row(48 + r * 24, fd.l, fd.date ? finDateStr({ m: v, d: this.d['d' + fd.date], y: this.d['y' + fd.date] }) : fd.list ? 'List ' + v : v, i === this.sel);
       }
       if (this.top > 0) lcd.glyph('▲', LW - 9, 58, 12, '#000');
-      if (this.top + 6 < fm.fields.length) lcd.glyph('▼', LW - 9, 184, 12, '#000');
+      if (this.top + 6 < fm.fields.length) lcd.glyph('▼', LW - 9, 184, 12, this.sel === this.top + 5 ? '#fff' : '#000');
     }
     lcd.fmenu(this.menu.labels());
   },

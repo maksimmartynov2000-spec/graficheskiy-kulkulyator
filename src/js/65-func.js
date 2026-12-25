@@ -95,7 +95,7 @@ function sampleT(c, polar) {           // параметрическая или 
   const pts = [];
   // рисуем вчетверо мельче шага (кривая выходит гладкой), трассировка идёт с шагом ptch
   const steps = Math.floor((VW.tmax - VW.tmin) / VW.tptch + 1e-9);
-  if (!(VW.tptch > 0) || !(steps >= 0)) return pts;
+  if (!VW.tptch || !(steps >= 0)) return pts;
   const sub = steps > 1500 ? 1 : 4, n = Math.min(6000, steps * sub);
   for (let i = 0; i <= n; i++) {
     const t = VW.tmin + i * VW.tptch / sub;
@@ -133,7 +133,7 @@ function drawAxes() {
   const step = (scl, dot) => (scl > 0 && scl / dot >= 4 ? scl : 0);
   const sx = step(VW.xscl, xDot()), sy = step(VW.yscl, yDot());
   const ticks = (lo, hi, s, fn) => { if (!s) return; const n0 = Math.ceil(lo / s - 1e-9), n1 = Math.floor(hi / s + 1e-9); if (n1 - n0 > 400) return; for (let n = n0; n <= n1; n++) fn(n * s, n); };
-  if (S.grid !== 'Off' && sx && sy) {
+  if (S.grid !== 'Off' && (sx || sy)) {
     if (S.grid === 'Line') {
       g.strokeStyle = '#c9d6e6'; g.lineWidth = 1;
       g.beginPath();
@@ -167,6 +167,7 @@ function drawAxes() {
   if (S.label === 'On') {
     lcd.mini(LW - 4, Math.max(GA.top + 1, Math.min(GA.bottom - 15, ay - 15)), 'x', { px: 13, align: 'r' });
     lcd.mini(Math.min(LW - 10, ax + 5), GA.top + 1, 'y', { px: 13 });
+    if (x0 >= 0 && x0 <= LW && y0 >= GA.top && y0 <= GA.bottom) lcd.mini(x0 - 4, Math.min(GA.bottom - 15, y0 + 1), 'O', { px: 13, align: 'r' });
   }
 }
 
@@ -196,12 +197,12 @@ function drawPointer(px, py, color) {
   }
 }
 // Подписи внизу графика: a — слева, b — справа, upper — строкой выше; menu — показано ли меню F1–F6
-function drawCoords(a, b, upper, menu) {
+function drawCoords(a, b, upper, menu, side) {      // side — подпись upper справа
   const y = LH - 17 - (menu ? 24 : 0);
   if (upper) {
-    const w = lcd.miniW(upper, { px: 14 });
-    lcd.rect(1, y - 17, w + 6, 17, '#fff');
-    lcd.mini(4, y - 16, upper, { px: 14 });
+    const w = lcd.miniW(upper, { px: 14 }), x = side ? 193 : 1;
+    lcd.rect(x, y - 17, w + 6, 17, '#fff');
+    lcd.mini(x + 3, y - 16, upper, { px: 14 });
   }
   if (a) { const w = lcd.miniW(a, { px: 14 }); lcd.rect(1, y, w + 6, 17, '#fff'); lcd.mini(4, y + 1, a, { px: 14 }); }
   if (b) { const w = lcd.miniW(b, { px: 14 }); lcd.rect(193, y, w + 6, 17, '#fff'); lcd.mini(196, y + 1, b, { px: 14 }); }
@@ -253,7 +254,7 @@ class FuncList {
   commit() {
     const fn = this.fn(), ed = this.ed;
     if (ed.empty) { this.stopEdit(); return; }
-    parse(ed.tokens());                // при ошибке — Syntax ERROR, остаёмся в редакторе
+    edParse(ed);                // при ошибке — Syntax ERROR, остаёмся в редакторе
     const fresh = !fn.row.length && !fn.row2.length;
     if (fresh) { fn.type = S.funcType; fn.sel = true; }
     if (this.part) fn.row2 = ed.get(); else fn.row = ed.get();
@@ -280,13 +281,9 @@ class FuncList {
     const fn = this.fn();
     if (fnDefined(fn)) fn.sel = !fn.sel;
   }
-  colorMenu() {
-    const fn = this.fn();
-    return COLOR_NAMES.map((c) => mi(c, () => { fn.color = c; this.base.reset(); this.menu = this.base; }));
-  }
   styleMenu() {
     const fn = this.fn();
-    return FN_STYLES.map((s) => mi(s, () => { fn.style = s; this.base.reset(); }));
+    return FN_STYLES.map((s) => mi(s === 'Normal' ? 'Norm' : s, () => { fn.style = s; this.base.reset(); }));
   }
 
   key(k) {
@@ -334,7 +331,9 @@ class FuncList {
       case 'EXE': if (this.o.onExe) this.o.onExe(); return;
       case 'DEL': this.del(); return;
       case 'EXIT': if (!this.menu.back() && this.menu !== this.base) this.menu = this.base; return;
-      case '5': if (k.shift) { if (fnDefined(this.fn())) this.menu = new FMenu(this.colorMenu()); return; } break;
+      case '5': if (k.shift) { fnFormat(this.cur); return; } break;
+      case 'OPTN': this.startEdit(false); this.key(k); return;
+      case 'VARS': if (!k.shift) { this.startEdit(false); this.key(k); } return;
       default:
     }
     // начало ввода новой формулы
@@ -373,15 +372,16 @@ class FuncList {
       if (ry + r.h < 48 || ry > 48 + vh) continue;
       const on = r.i === this.cur && r.p === this.part && !this.ed;
       const yc = ry + r.a, label = fnLabel(r.i, r.type, r.p);
-      if (on) lcd.rect(0, ry, LW, r.h, HILITE);
-      const ink = on ? '#fff' : '#000';
+      const own = COLORS[r.fn.color];
+      if (on) lcd.rect(0, ry, LW, r.h, own);
+      const ink = on ? '#fff' : own;
       lcd.text(0, yc - 12, label, { color: ink });
       const lx = label.length * 18;
       const rel = r.defined || r.editing ? fnRel(r.type) : ':';
       if (r.defined && r.fn.sel && !r.editing) {
         // выбранная для построения функция: знак «=» в рамке
-        lcd.rect(lx + 1, yc - 10, 16, 20, on ? '#fff' : '#000');
-        lcd.glyph(rel, lx + 9, yc, 24, on ? '#000' : '#fff');
+        lcd.rect(lx + 1, yc - 10, 16, 20, on ? '#fff' : own);
+        lcd.glyph(rel, lx + 9, yc, 24, on ? own : '#fff');
       } else lcd.glyph(rel, lx + 9, yc, 24, ink);
       const ex = lx + 18, ew = LW - 44 - ex;
       if (r.editing) { lcd.unclip(); lcd.clip(0, 48, LW, vh); drawEd(this.ed, ex, yc, ew); }
@@ -393,18 +393,61 @@ class FuncList {
       }
       // образец линии
       if (r.p === 0) {
-        lcd.rect(LW - 40, yc - 9, 36, 18, '#fff');
-        lcd.frame(LW - 40, yc - 9, 36, 18, on ? '#fff' : '#888', 1);
-        const g = lcd.g, st = r.fn.style;
-        g.strokeStyle = COLORS[r.fn.color]; g.lineWidth = st === 'Thick' ? 3.6 : st === 'Thin' ? 1 : 2; g.lineCap = 'butt';
-        g.setLineDash(st === 'Broken' ? [5, 4] : st === 'Dot' ? [1.5, 3.5] : []);
-        g.beginPath(); g.moveTo(LW - 35, yc); g.lineTo(LW - 9, yc); g.stroke();
-        g.setLineDash([]);
+        fnSample(LW - 44, yc, r.fn.style, ink);
       }
     }
     lcd.unclip();
     lcd.fmenu(this.ed && this.menuKind === 'edit' ? [] : this.menu.labels());
   }
+}
+
+// Образец линии в скобках: [ — ]
+function fnSample(x, yc, st, color) {
+  const g = lcd.g;
+  lcd.glyph('[', x + 5, yc, 18, color); lcd.glyph(']', x + 37, yc, 18, color);
+  g.strokeStyle = color; g.lineWidth = st === 'Thick' ? 3.6 : st === 'Thin' ? 1 : 2; g.lineCap = 'butt';
+  g.setLineDash(st === 'Broken' ? [5, 4] : st === 'Dot' ? [1.5, 3.5] : []);
+  g.beginPath(); g.moveTo(x + 10, yc); g.lineTo(x + 32, yc); g.stroke();
+  g.setLineDash([]);
+}
+// SHIFT 5 (FORMAT): стиль и цвет линии функции i. EXIT — принять, AC — отменить
+function fnFormat(i, onDone) {
+  const fn = mem.fn[i], was = { style: fn.style, color: fn.color };
+  const frame = () => { lcd.rect(28, 40, 328, 148, '#fff'); lcd.frame(28, 40, 328, 148, '#0000a0', 3); };
+  const row = (r, x, w, on, text) => { const y = 48 + r * 24; if (on) lcd.rect(x, y, w, 24, HILITE); lcd.text(x + 2, y, text, { color: on ? '#fff' : '#000' }); return y + 12; };
+  const choose = (names, cur, set, draw) => pushModal({
+    lock: true, sel: Math.max(0, names.indexOf(cur)),
+    key(k) {
+      const n = names.length, d = isDigit(k.id) && !k.shift && !k.alpha ? Number(k.id) : 0;
+      if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
+      else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
+      else if (d >= 1 && d <= n) { set(names[d - 1]); popModal(); }
+      else if (k.id === 'EXE') { set(names[this.sel]); popModal(); }
+      else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+    },
+    draw() { frame(); names.forEach((n, j) => draw(n, j, j === this.sel)); }
+  });
+  const styles = () => choose(FN_STYLES, fn.style, (s) => { fn.style = s; }, (s, j, on) => fnSample(300, row(j, 36, 262, on, (j + 1) + ':' + (s === 'Normal' ? 'Norm' : s)), s, '#000'));
+  const colors = () => choose(COLOR_NAMES, fn.color, (c) => { fn.color = c; }, (c, j, on) => {
+    const x = j < 4 ? 32 : 198, yc = row(j % 4, x, 9 * 14 + 4, on, '');
+    lcd.text(x + 2, yc - 10, (j + 1) + ':' + c, { h: 19, color: on ? '#fff' : '#000' });
+    lcd.rect(x + 132, yc - 9, 22, 18, COLORS[c]);
+  });
+  pushModal({
+    lock: true, sel: 0,
+    key(k) {
+      if (k.id === 'UP' || k.id === 'DOWN') this.sel = 1 - this.sel;
+      else if (k.id === '1' || k.id === '2') { this.sel = Number(k.id) - 1; (this.sel ? colors : styles)(); }
+      else if (k.id === 'EXE') (this.sel ? colors : styles)();
+      else if (k.id === 'EXIT' || k.id === 'AC') { if (k.id === 'AC') Object.assign(fn, was); popModal(); if (onDone) onDone(); }
+    },
+    draw() {
+      frame();
+      fnSample(300, row(0, 36, 262, this.sel === 0, '1:Line Style'), fn.style, '#000');
+      lcd.rect(304, row(1, 36, 262, this.sel === 1, '2:Line Color') - 9, 36, 18, COLORS[fn.color]);
+      lcd.text(40, 160, 'OK:[EXIT] Cancel:[AC]', { h: 18, color: '#e000e0' });
+    }
+  });
 }
 
 // ---------- ввод числа в поле (V-Window, таблицы, списки) ----------

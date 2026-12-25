@@ -7,6 +7,7 @@ const MCH = [24, 16];                 // высота знакоместа: об
 const MCW = [18, 12];
 const TPL_SLOTS = { frac: 2, mixed: 3, sqrt: 1, cbrt: 1, root: 2, pow: 1, pow10: 1, epow: 1, abs: 1, logab: 2, int: 3, ddx: 2, d2dx: 2, sum: 4 };
 
+const PAR_COLORS = ['#0000ff', '#ff0000', '#00a000', '#d000d0', '#000'];      // цвет скобок при вводе — по вложенности
 function layRow(row, sz, math, slot) {
   const ch = MCH[sz], cw = MCW[sz], half = ch / 2;
   const ops = [], cur = [], bx = [], open = [];
@@ -43,6 +44,7 @@ function layRow(row, sz, math, slot) {
     } else if (math && (it === '(' || it === ')')) {
       b = { x, w: cw, a: half, d: half, paren: it };
       bx.push(b);
+      b.lvl = it === '(' ? open.length : Math.max(0, open.length - 1);
       if (it === '(') open.push(bx.length - 1); else pair(open.length ? open.pop() : -1, bx.length - 1);
       x += b.w;
       continue;
@@ -60,8 +62,8 @@ function layRow(row, sz, math, slot) {
   for (const b of bx) {
     a = Math.max(a, b.a); d = Math.max(d, b.d);
     if (!b.paren) continue;
-    if (b.a > half + 0.5 || b.d > half + 0.5) ops.push({ t: 'par', x: b.x, y: -b.a, h: b.a + b.d, w: cw, side: b.paren === '(' ? 1 : -1 });
-    else ops.push({ t: 'g', x: b.x + cw / 2, y: 0, ch: b.paren, h: ch });
+    if (b.a > half + 0.5 || b.d > half + 0.5) ops.push({ t: 'par', x: b.x, y: -b.a, h: b.a + b.d, w: cw, side: b.paren === '(' ? 1 : -1, lvl: b.lvl });
+    else ops.push({ t: 'g', x: b.x + cw / 2, y: 0, ch: b.paren, h: ch, lvl: b.lvl });
   }
   return { w: x, a, d, ops, cur };
 }
@@ -172,16 +174,33 @@ function layTpl(it, sz, pa) {
       const x = parens(F, colw + 1);
       return { w: x, a: Math.max(F.a, 17 + Hi.d + Hi.a), d: Math.max(F.d, 17 + Math.max(V.a, Lo.a) + Math.max(V.d, Lo.d)), ops, cur };
     }
+    case 'mat': {                     // матрица-ответ: it.c столбцов, ячейки построчно
+      const cell = s.map((r) => layRow(r, sz, true, false)), C = it.c, R0 = s.length / C, gap = 14;
+      const W = Array.from({ length: C }, (_, c) => Math.max(...cell.filter((_, k) => k % C === c).map((b) => b.w)));
+      const A = [], Dn = [];
+      for (let r = 0; r < R0; r++) { const q = cell.slice(r * C, r * C + C); A.push(Math.max(...q.map((b) => b.a))); Dn.push(Math.max(...q.map((b) => b.d))); }
+      const h = A.reduce((n, x, r) => n + x + Dn[r], 0) + 4, w = W.reduce((n, x) => n + x + gap, 0) - gap + 14;
+      let y = -h / 2 + 2;
+      for (let r = 0; r < R0; r++) {
+        let x = 7;
+        for (let c = 0; c < C; c++) { const b = cell[r * C + c]; put(b, x + (W[c] - b.w) / 2, y + A[r]); x += W[c] + gap; }
+        y += A[r] + Dn[r];
+      }
+      for (const [x, k] of [[1.5, 5], [w - 1.5, -5]]) {
+        ops.push({ t: 'l', x, y: -h / 2 + 1, dx: 0, dy: h - 2, lw: 1.6 }, { t: 'l', x, y: -h / 2 + 1, dx: k, dy: 0, lw: 1.6 }, { t: 'l', x, y: h / 2 - 1, dx: k, dy: 0, lw: 1.6 });
+      }
+      return { w, a: h / 2, d: h / 2, ops, cur };
+    }
     default:
       return { w: 0, a: half, d: half, ops, cur };
   }
 }
 
 // Нарисовать раскладку: (ox, oy) — левый край и средняя линия
-function drawLay(lay, ox, oy, color) {
+function drawLay(lay, ox, oy, ink, pars) {
   const g = lcd.g;
-  color = color || '#000';
   for (const o of lay.ops) {
+    const color = pars && o.lvl !== undefined ? PAR_COLORS[o.lvl % 5] : ink || '#000';
     const x = ox + o.x, y = oy + o.y;
     switch (o.t) {
       case 'g': lcd.glyph(o.ch, x, y, o.h, color); break;

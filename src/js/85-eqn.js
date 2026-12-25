@@ -294,8 +294,8 @@ function eqnPoly(coefs, cplx) {
       }
     }
     if (!roots) roots = eqnFloatRoots(coefs.map((x) => x.v), cplx);
-    // по убыванию вещественной части; в сопряжённой паре сначала корень с положительной мнимой частью
-    roots.sort((p, q) => q.v - p.v || (q.im ? q.im.v : 0) - (p.im ? p.im.v : 0));
+    // вещественные корни — первыми; дальше по убыванию вещественной части; в сопряжённой паре сначала корень с положительной мнимой частью
+    roots.sort((p, q) => !!p.im - !!q.im || q.v - p.v || (q.im ? q.im.v : 0) - (p.im ? p.im.v : 0));
   }
   const mark = (x) => R(x.v, x.ex, dec || x.dec);
   return roots.map((x) => (isCx(x) ? CX(mark(x.re), mark(x.im)) : mark(x)));
@@ -329,8 +329,8 @@ function eqnSolve(f, x0, lo, hi) {
   const x = nSolve(f, Math.min(b, Math.max(a, x0)), a, b);
   return Number.isFinite(x) && eqnIsRoot(f, x) ? x : NaN;
 }
-// Переменные, встречающиеся в выражении, по порядку A…Z, r, θ
-function eqnVars(ast) {
+// Переменные выражения в том порядке, в каком они в нём записаны
+function eqnVars(ast, row) {
   const seen = new Set();
   const walk = (n) => {
     if (Array.isArray(n)) { n.forEach(walk); return; }
@@ -340,7 +340,20 @@ function eqnVars(ast) {
     for (const key in n) if (key !== 'k') walk(n[key]);
   };
   walk(ast);
-  return VARS.filter((v) => seen.has(v));
+  const order = [];
+  const scan = (r) => r.forEach((t) => { if (typeof t === 'string') order.push(t); else t.s.forEach(scan); });
+  scan(row || []);
+  const at = (v) => { const i = order.indexOf(v); return i < 0 ? Infinity : i; };
+  return VARS.filter((v) => seen.has(v)).sort((p, q) => (at(p) === at(q) ? 0 : at(p) - at(q)));
+}
+// Одинаковые корни — одной строкой с кратностью: [{v, n}]
+function eqnGroup(roots) {
+  const out = [], im = (x) => (isCx(x) ? x.im.v : 0);
+  for (const x of roots) {
+    const q = out.find((p) => p.v.v === x.v && im(p.v) === im(x));
+    if (q) q.n++; else out.push({ v: x, n: 1 });
+  }
+  return out;
 }
 
 // ---------- экран ----------
@@ -442,7 +455,7 @@ const eqnApp = {
     if (this.r < this.top) this.top = this.r;
     if (this.r > this.top + 3) this.top = this.r - 3;
     if (this.c < this.left) this.left = this.c;
-    if (this.c > this.left + 2) this.left = this.c - 2;
+    if (this.c > this.left + 3) this.left = this.c - 3;
   },
   next(g) {
     if (this.c + 1 < g.cols) this.c++;
@@ -467,7 +480,8 @@ const eqnApp = {
     if (g.poly) {
       const roots = eqnPoly(g.data[0], S.cplx !== 'Real');
       if (!roots.length) { infoBox(['No Real Roots', '', 'Press:[EXIT]']); return; }
-      this.res = { labels: roots.map((_, i) => 'X' + (i + 1)), vals: roots, sel: 0, off: 0, mode: 'auto' };
+      const gr = eqnGroup(roots);
+      this.res = { labels: gr.map((_, i) => 'X' + (i + 1)), vals: gr.map((q) => q.v), mult: gr.map((q) => q.n), sel: 0, off: 0, mode: 'auto' };
       this.go('polR');
       return;
     }
@@ -529,7 +543,7 @@ const eqnApp = {
     this.go('solEq');
   },
   scanVars() {
-    try { this.vars = eqnVars(parse(rowTokens(this.eqRow))); } catch (e) {
+    try { this.vars = eqnVars(parse(rowTokens(this.eqRow)), this.eqRow); } catch (e) {
       if (!(e instanceof CalcError)) throw e;
       this.vars = [];
     }
@@ -543,7 +557,7 @@ const eqnApp = {
     if (!(this.lower < this.upper)) fail('Range ERROR');
     const name = this.vars[this.vsel >= 1 && this.vsel <= this.vars.length ? this.vsel - 1 : 0];
     const x = eqnSolve(fnOf(eqAst(ast), name), getVar(name).v, this.lower, this.upper);
-    if (!Number.isFinite(x)) { errorBox('Not Found'); return; }
+    if (!Number.isFinite(x)) { errorBox(CANT_SOLVE); return; }
     setVar(name, RF(x, true, false));
     const isEq = ast.k === 'bin' && ast.op === '=';
     let lft = compileAst(isEq ? ast.a : ast)();
@@ -560,7 +574,7 @@ const eqnApp = {
       case 'EXE': {
         if (ed.empty) return;
         const ast = parse(ed.tokens());           // при ошибке — Syntax ERROR, остаёмся в редакторе
-        if (ast.k === 'sto') fail('Syntax ERROR');
+        if (ast.k === 'sto' || ed.root.filter((t) => t === '=').length > 1) fail('Syntax ERROR');
         this.eqRow = ed.get(); this.eqMath = ed.math; this.ed = null;
         this.openSolver();
         return;
@@ -622,7 +636,7 @@ const eqnApp = {
 
   // ---------- рисование ----------
   drawCoef() {
-    const g = this.grid(), X0 = 30, CWD = 116, cols = Math.min(3, g.cols), rows = Math.min(4, g.rows);
+    const g = this.grid(), X0 = 30, CWD = 87, cols = Math.min(4, g.cols), rows = Math.min(4, g.rows);
     eqnHeader(this.headParts(g), 24);
     for (let c = 0; c < cols; c++) lcd.text(X0 + c * CWD + (CWD - 18) / 2, 48, String.fromCharCode(97 + this.left + c));
     for (let r = 0; r < rows; r++) {
@@ -630,9 +644,9 @@ const eqnApp = {
       if (!g.poly) lcd.text(4, y, String(i + 1));
       for (let c = 0; c < cols; c++) {
         const j = this.left + c, x = X0 + c * CWD, on = i === this.r && j === this.c;
-        const s = fmtFit(g.data[i][j].v, 6);
+        const s = fmtFit(g.data[i][j].v, 7);
         if (on) lcd.rect(x + 3, y, CWD - 6, 24, HILITE);
-        lcd.text(x + CWD - 5 - [...s].length * 18, y, s, { color: on ? '#fff' : '#000' });
+        lcd.mini(x + CWD - 6, y + 4, s, { px: 17, align: 'r', max: CWD - 10, color: on ? '#fff' : '#000' });
       }
     }
     // квадратные скобки вокруг таблицы
@@ -643,7 +657,7 @@ const eqnApp = {
       lcd.line(x, y1, x + d, y1, '#000', 1.5);
     }
     if (this.left > 0) lcd.glyph('◀', X0 + 7, 60, 12, '#000');
-    if (this.left + 3 < g.cols) lcd.glyph('▶', LW - 9, 60, 12, '#000');
+    if (this.left + 4 < g.cols) lcd.glyph('▶', LW - 9, 60, 12, '#000');
     if (this.top > 0) lcd.glyph('▲', 13, 60, 12, '#000');
     if (this.top + 4 < g.rows && !this.field) lcd.glyph('▼', 13, 180, 12, '#000');
     // нижняя строка: ввод либо полное значение выделенной ячейки
@@ -653,39 +667,30 @@ const eqnApp = {
       lcd.text(LW - 4 - [...s].length * 18, 168, s);
     }
   },
+  // Столбик ответов мелким шрифтом в скобках; выделенный ответ целиком — крупно справа внизу
   drawRes() {
-    const r = this.res, math = S.io === 'Math', vh = 144;
+    const r = this.res, math = S.io === 'Math', n = r.vals.length, H = n > 5 ? 19 : 22, X0 = 34, y0 = 50;
     eqnHeader(this.headParts(this.grid()), 24);
-    let y = 0;
-    const rows = r.vals.map((x) => {
-      const row = valRow(x, r.mode, math), lay = layRow(row, 0, math, false);
-      const a = Math.max(12, lay.a), q = { row, lay, a, h: Math.ceil(a + Math.max(12, lay.d)), y };
-      y += q.h;
-      return q;
+    const form = this.st === 'polR' && S.cplx === 'r∠θ' ? 'polar' : undefined;
+    const strs = r.vals.map((x) => (isCx(x) || form ? eqnPlain(valRow(x, 'dec', false, form)) : fmtNum(x.v)));
+    const w = Math.min(260, Math.max(96, ...strs.map((s) => lcd.miniW(s, { px: 16 }) + 14)));
+    strs.forEach((s, i) => {
+      const y = y0 + i * H, on = i === r.sel;
+      lcd.mini(4, y + 3, r.labels[i], { px: 16 });
+      if (on) lcd.rect(X0 + 3, y, w - 6, H, HILITE);
+      lcd.mini(X0 + w - 7, y + 3, s, { px: 16, align: 'r', max: w - 12, color: on ? '#fff' : '#000' });
+      if (r.mult && r.mult[i] > 1) lcd.mini(X0 + w + 8, y + 3, '×' + r.mult[i], { px: 16, color: '#e000e0' });
     });
-    // прокрутка по целым строкам: выделенная строка видна полностью
-    const cur = rows[r.sel];
-    if (y <= vh || cur.y < r.off) r.off = y <= vh ? 0 : cur.y;
-    while (cur.y + cur.h > r.off + vh) {
-      const nx = rows.find((q) => q.y > r.off);
-      if (!nx) break;
-      r.off = nx.y;
+    for (const [x, d] of [[X0 + 0.5, 5], [X0 + w - 0.5, -5]]) {
+      lcd.line(x, y0, x, y0 + n * H, '#000', 1.5);
+      lcd.line(x, y0, x + d, y0, '#000', 1.5);
+      lcd.line(x, y0 + n * H, x + d, y0 + n * H, '#000', 1.5);
     }
-    lcd.clip(0, 48, LW, vh);
-    rows.forEach((q, i) => {
-      const ry = 48 + q.y - r.off;
-      if (ry + q.h <= 48 || ry >= 48 + vh) return;
-      const on = i === r.sel, ink = on ? '#fff' : '#000', label = r.labels[i];
-      if (on) lcd.rect(0, ry, LW, q.h, HILITE);
-      lcd.text(4, ry + q.a - 12, label, { color: ink });
-      drawLay(q.lay, Math.max(4 + label.length * 18 + 8, LW - 16 - q.lay.w), ry + q.a, ink);
-      lcd.log.push(eqnPlain(q.row));
-    });
-    lcd.unclip();
-    // стрелки «есть ещё»: на выделенной строке — белые
-    const at = (py) => rows.findIndex((q) => 48 + q.y - r.off <= py && py < 48 + q.y + q.h - r.off);
-    if (r.off > 0) lcd.glyph('▲', LW - 7, 56, 12, at(56) === r.sel ? '#fff' : '#000');
-    if (y - r.off > vh) lcd.glyph('▼', LW - 7, 184, 12, at(184) === r.sel ? '#fff' : '#000');
+    const row = valRow(r.vals[r.sel], r.mode, math, form), lay = layRow(row, 0, math, false);
+    const h = lay.a + lay.d, yc = 189 - Math.max(12, lay.d), x = Math.max(4, LW - 5 - lay.w);
+    lcd.rect(x - 4, yc - lay.a - 2, LW - x + 4, h + 3, '#fff');
+    drawLay(lay, x, yc, '#000');
+    lcd.log.push(eqnPlain(row));
   },
   // Строка «Eq:» с уравнением; возвращает высоту строки
   drawEq(y, ink) {

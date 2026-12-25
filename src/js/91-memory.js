@@ -4,7 +4,7 @@ function memItems() {
   const size = (x) => { try { return (JSON.stringify(x) || '').length; } catch (e) { return 0; } };
   const items = [
     { name: 'ALPHA MEM', size: size(mem.vars) + size(mem.ans), del() { mem.vars = {}; fv.fill(0); mem.ans = null; } },
-    { name: 'LIST FILE', size: size(mem.lists) + size(mem.listSub), del() { mem.lists = []; mem.listSub = []; mem.listAns = null; } },
+    { name: 'LISTFILE', size: size(mem.lists) + size(mem.listSub), del() { mem.lists = []; mem.listSub = []; mem.listAns = null; } },
     { name: 'MATRIX', size: size(mem.mats), del() { mem.mats = {}; mem.matAns = null; } },
     {
       name: 'Y=DATA', size: size(mem.fn.filter((f) => f.row.length).map((f) => [f.row, f.row2])),
@@ -12,23 +12,25 @@ function memItems() {
     },
     { name: 'SETUP', size: size(S), del() { resetSetup(); } }
   ];
-  const names = { run: 'HISTORY', stat: 'STAT', eqn: 'EQUATION', table: 'TABLE', recur: 'RECURSION', dyna: 'DYNA MEM', conic: 'CONICS', fin: 'FINANCIAL' };
+  const names = { run: 'SYSTEM', stat: 'STAT', eqn: 'EQUATION', table: 'TABLE', recur: 'RECURSION', dyna: 'DYNA MEM', conic: 'CONICS', fin: 'FINANCE' };
   for (const id in names) {
     const app = UI.apps[id];
     if (app && app.reset && app.save) items.push({ name: names[id], size: size(app.save()), del() { app.reset(); } });
   }
-  return items;
+  return items.sort((a, b) => (a.name < b.name ? -1 : 1));   // по алфавиту
 }
 
 const memoryApp = {
-  sel: 0, top: 0, marks: new Set(),
-  enter() { this.sel = 0; this.top = 0; this.marks = new Set(); },
+  page: 'main', sel: 0, top: 0, marks: new Set(),
+  enter() { this.page = 'main'; this.sel = 0; this.top = 0; this.marks = new Set(); },
   key(k) {
+    if (this.page === 'main') { if (k.id === 'F1') { this.enter(); this.page = 'list'; } return; }
+    if (k.id === 'EXIT') { this.enter(); return; }
     const items = memItems(), n = items.length, f = fIndex(k);
     if (f === 0) { const name = items[this.sel].name; if (this.marks.has(name)) this.marks.delete(name); else this.marks.add(name); return; }
     if (f === 5 || k.id === 'DEL') {
       const todo = this.marks.size ? items.filter((it) => this.marks.has(it.name)) : [items[this.sel]];
-      confirmBox(['Delete Data?', ''], () => { for (const it of todo) it.del(); this.marks = new Set(); });
+      confirmBox(['Delete All The', 'Selected Data?'], () => { for (const it of todo) it.del(); this.marks = new Set(); });
       return;
     }
     if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
@@ -38,7 +40,13 @@ const memoryApp = {
   },
   draw() {
     statusBar([]);
-    lcd.text(0, 24, 'Main Memory');
+    if (this.page === 'main') {
+      lcd.text(0, 24, 'Memory Manager', { color: TITLE });
+      lcd.text(0, 72, 'F1:Main Memory');
+      lcd.fmenu([{ l: 'MAIN', k: 'sub' }]);
+      return;
+    }
+    lcd.text(0, 24, 'Main Mem', { color: TITLE });
     const items = memItems();
     for (let r = 0; r < 6; r++) {
       const i = this.top + r;
