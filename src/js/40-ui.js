@@ -35,6 +35,14 @@ const UI = {
 // ---------- ввод в редактор ----------
 // Клавиша → знак или шаблон. Возвращает true, если что-то вставлено
 function typeKey(ed, k, xvar) {
+  const was = ed.undoBuf;
+  ed.snap();
+  const done = typeKey0(ed, k, xvar);
+  if (!done) ed.undoBuf = was;
+  if (!(k.shift && k.id === 'DEL')) ed.wrap = false;
+  return done;
+}
+function typeKey0(ed, k, xvar) {
   const m = ed.math;
   if (k.alpha) {
     const c = ALPHA_KEY[k.id];
@@ -52,7 +60,8 @@ function typeKey(ed, k, xvar) {
       case 'SIN': ed.ins('sin' + INVS); return true;
       case 'COS': ed.ins('cos' + INVS); return true;
       case 'TAN': ed.ins('tan' + INVS); return true;
-      case 'FRAC': if (m) { ed.tpl('mixed'); return true; } return false;
+      case 'DEL': if (m) ed.wrap = !ed.wrap; else ed.over = !ed.over; return true;      // INS
+      case 'FRAC': if (m) { ed.tplTake('mixed'); return true; } return false;
       case 'LPAR': if (m) ed.tpl('cbrt'); else ed.ins(G.CBRT); return true;
       case 'RPAR': ed.ins(G.INV); return true;
       case 'MUL': ed.ins('{'); return true;
@@ -92,14 +101,21 @@ function typeKey(ed, k, xvar) {
     case 'TAN': ed.ins('tan '); return true;
     case 'SQR': ed.ins(G.SQ); return true;
     case 'POW': if (m) ed.tpl('pow'); else ed.ins('^'); return true;
-    case 'FRAC': if (m) ed.tpl('frac'); else ed.ins(G.FRC); return true;
+    case 'FRAC': if (m) ed.tplTake('frac'); else ed.ins(G.FRC); return true;
     default: return false;
   }
 }
 // Курсор и удаление. Возвращает true, если клавиша обработана
 function edNav(ed, k) {
-  if (k.alpha && k.id === 'DEL') { ed.undo(); return true; }      // UNDO
-  if (k.shift || k.alpha) return false;
+  if (k.id === 'DEL' && k.alpha && !k.lock) { ed.undo(); return true; }      // UNDO; при A-LOCK — обычное удаление
+  if (k.shift || (k.alpha && k.id !== 'DEL')) return false;
+  const was = ed.undoBuf;
+  ed.snap();
+  const done = edMove(ed, k);
+  if (!done) ed.undoBuf = was; else ed.wrap = false;
+  return done;
+}
+function edMove(ed, k) {
   switch (k.id) {
     case 'LEFT': ed.left(); return true;
     case 'RIGHT': ed.right(); return true;
@@ -135,6 +151,10 @@ function openClip(ed) {
 
 // Вставка пункта меню: знак, массив знаков или шаблон {tpl}
 function edInsert(ed, x) {
+  ed.snap();
+  try { edInsert0(ed, x); } finally { ed.wrap = false; }
+}
+function edInsert0(ed, x) {
   if (x && x.tpl) {
     if (ed.math) ed.tpl(x.tpl, x.first); else if (x.line) ed.insAll([].concat(x.line));
     return;
@@ -182,7 +202,7 @@ function errorBox(type, onClose) {
   pushModal({
     lock: true,
     key(k) { if (['EXIT', 'AC', 'LEFT', 'RIGHT', 'EXE'].includes(k.id)) { popModal(); if (onClose) onClose(k); } },
-    draw() { lcd.popup([type, '', 'Press:[EXIT]'], { w: 290 }); }
+    draw() { const t = type.split('\n'); lcd.popup([...t, ...(t.length > 3 ? [] : ['']), 'Press:[EXIT]'], { w: t.length > 1 ? 310 : Math.max(290, type.length * 18 + 16) }); }
   });
 }
 // Вопрос «Да/Нет»: F1 — да, F6 — нет
@@ -258,11 +278,14 @@ function drawEd(ed, x, yc, width, o) {
     const a = curOf(r.lay, ed.row, Math.min(ed.selA, ed.i)), b = curOf(r.lay, ed.row, Math.max(ed.selA, ed.i));
     if (a && b && b.x > a.x) lcd.rect(x - r.sx + a.x, yc + a.y - a.h / 2 - 1, b.x - a.x, a.h + 2, '#a9c8ff');
   }
-  drawLay(r.lay, x - r.sx, yc, o.color);
+  drawLay(r.lay, x - r.sx, yc, o.color, !o.color);
   if (o.cursor !== false) UI.sawCursor = true;
   if (o.cursor !== false && UI.blink && r.c) {
     const cx = x - r.sx + r.c.x, cy = yc + r.c.y;
-    lcd.line(cx + 0.5, cy - r.c.h / 2 + 1, cx + 0.5, cy + r.c.h / 2 - 1, o.color || '#000', 2);
+    if (ed.over && !ed.math) lcd.rect(cx, cy + r.c.h / 2 - 3, 17, 2, o.color || '#000');       // замена: черта под знаком
+    else if (ed.empty) lcd.frame(cx + 1, cy - r.c.h / 2 + 2, 15, r.c.h - 4, o.color || '#000', 1.5);       // пустая строка — рамка
+    else lcd.line(cx + 0.5, cy - r.c.h / 2 + 1, cx + 0.5, cy + r.c.h / 2 - 1, o.color || '#000', 2);
+    if (ed.wrap) lcd.glyph('▶', cx + 7, cy, 14, o.color || '#000');
   }
   lcd.unclip();
   if (r.sx > 0) lcd.glyph('◀', x + 5, yc, 14, '#000');
@@ -299,7 +322,7 @@ function press(id) {
     redraw();
     return;
   }
-  const k = { id, shift: UI.shift, alpha: UI.alpha && !UI.shift };
+  const k = { id, shift: UI.shift, alpha: UI.alpha && !UI.shift, lock: UI.alock };
   UI.shift = false;
   if (!UI.alock) UI.alpha = false;
   const top = UI.modals.length ? UI.modals[UI.modals.length - 1] : UI.app;

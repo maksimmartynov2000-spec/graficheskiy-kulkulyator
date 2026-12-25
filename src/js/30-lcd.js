@@ -82,6 +82,7 @@ const lcd = {
       case G.GRA: txt('g', 14, cx, cy - 3 * u); return true;
       case G.PERM: txt('P', 21, cx, cy + 7.5 * u, 900); return true;
       case G.COMB: txt('C', 21, cx, cy + 7.5 * u, 900); return true;
+      case G.DMS: txt('°', 24, cx, cy + 8 * u); return true;
       case G.BOX: g.strokeStyle = color; g.lineWidth = 1.2 * u; g.strokeRect(cx - 5 * u, cy - 7 * u, 10 * u, 14 * u); return true;
       case '▶': tri([[-5, -7], [6, 0], [-5, 7]]); return true;
       case '◀': tri([[5, -7], [-6, 0], [5, 7]]); return true;

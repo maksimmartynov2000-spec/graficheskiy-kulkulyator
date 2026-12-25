@@ -100,7 +100,8 @@ function cxExp(z) {
 function cxLn(z) {
   const r = cxAbs(z);
   if (r.v === 0) fail('Ma ERROR');
-  return CX(RF(r15(Math.log(r.v)), !!r.ex, r.dec), cxArg(z, true));
+  const re = RF(r15(Math.log(r.v)), !!r.ex, r.dec), im = cxArg(z, true);
+  return CX(re, re.ex || !im.ex ? im : R(im.v, null, im.dec));        // ln 2i = 0.693…+1.570…i: с десятичной частью π не показывается
 }
 function cxLog(z) {
   const r = cxAbs(z);
@@ -196,8 +197,16 @@ function cxRow(z, mode, math, form) {
   row.push('i');
   return row;
 }
+// Градусы, минуты, секунды: 2°15'18"
+function dmsRow(v) {
+  const a = Math.abs(v), t = Math.round(a * 360000);              // сотые доли секунды
+  if (a >= 1e7) return [...fmtNum(v)];
+  const d = Math.floor(t / 360000), m = Math.floor(t / 6000) % 60, s = (t % 6000) / 100;
+  return [...((v < 0 && t ? '−' : '') + d + '°' + m + "'" + s + '"')];
+}
 // Строка ответа для любого числа — вещественного или комплексного
 function valRow(x, mode, math, form) {
+  if (form === 'dms' && !isCx(x)) return dmsRow(x.v);
   return isCx(x) || form === 'polar' ? cxRow(x, mode, math, form) : numRow(x, mode, math);
 }
 // Есть ли у числа точная запись, отличная от десятичной (для S⇔D)
@@ -208,6 +217,7 @@ function valExact(x, math, form) {
 }
 // S⇔D для комплексного ответа: обе части разом. e — запись истории {val, mode, math, form}
 function cxToggleSD(e) {
+  if (e.form === 'dms') { e.form = null; return; }
   if (!valExact(e.val, e.math, e.form)) return;
   const shown = e.mode !== 'dec' && (e.mode === 'exact' || !e.val.dec);
   e.mode = shown ? 'dec' : 'exact';

@@ -253,7 +253,7 @@ class FuncList {
   commit() {
     const fn = this.fn(), ed = this.ed;
     if (ed.empty) { this.stopEdit(); return; }
-    parse(ed.tokens());                // при ошибке — Syntax ERROR, остаёмся в редакторе
+    edParse(ed);                // при ошибке — Syntax ERROR, остаёмся в редакторе
     const fresh = !fn.row.length && !fn.row2.length;
     if (fresh) { fn.type = S.funcType; fn.sel = true; }
     if (this.part) fn.row2 = ed.get(); else fn.row = ed.get();

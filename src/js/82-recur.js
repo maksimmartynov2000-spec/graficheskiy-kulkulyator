@@ -354,7 +354,7 @@ const recurApp = {
   commit() {
     const q = this.fs()[this.cur], ed = this.ed;
     if (ed.empty) { this.stopEdit(); return; }
-    parse(recTokens(ed.tokens()));     // при ошибке — Syntax ERROR, остаёмся в редакторе
+    edParse(ed, recTokens);     // при ошибке — Syntax ERROR, остаёмся в редакторе
     if (!q.row.length) q.sel = true;
     q.row = ed.get();
     q.math = ed.math;

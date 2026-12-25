@@ -61,4 +61,4 @@ const systemApp = {
   }
 };
 UI.apps.system = systemApp;
-runApp.reset = function () { this.hist = []; this.sel = -1; if (this.ed) this.ed.clear(); };
+runApp.reset = function () { this.hist = []; this.sel = -1; this.onAns = false; this.rep = -1; if (this.ed) this.ed.clear(); };

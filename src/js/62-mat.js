@@ -90,14 +90,15 @@ function openMatList() {
   const define = (n, then) => numDialog('Dimension m×n', [['m', 2], ['n', 2]], (v) => {
     const [r, c] = v.map(Math.round);
     if (!(r >= 1 && r <= 20 && c >= 1 && c <= 20)) { errorBox('Dimension ERROR'); return; }
-    const old = mem.mats[n];
-    mem.mats[n] = Array.from({ length: r }, (_, i) => Array.from({ length: c }, (_, j) => (old && old[i] && old[i][j]) || RI(0)));
+    mem.mats[n] = Array.from({ length: r }, () => Array.from({ length: c }, () => RI(0)));
     if (then) then();
   });
   pushModal({
     sel: 0, top: 0,
     key(k) {
       const n = MAT_NAMES[this.sel], f = fIndex(k);
+      if (k.shift && k.id === 'NEG') { if (mem.matAns) matView('MatAns', mem.matAns); return; }
+      if (k.alpha && MAT_NAMES.includes(ALPHA_KEY[k.id])) { this.sel = MAT_NAMES.indexOf(ALPHA_KEY[k.id]); this.top = Math.max(0, Math.min(this.top, this.sel), this.sel - 5); return; }
       if (f === 0) { if (mem.mats[n]) confirmBox(['Delete Matrix?', ''], () => { delete mem.mats[n]; }); return; }
       if (f === 1) { confirmBox(['Delete All', 'Matrices?'], () => { mem.mats = {}; }); return; }
       if (f === 2) { define(n); return; }
@@ -125,21 +126,23 @@ function openMatList() {
 
 // ---------- каталог команд (SHIFT 4) ----------
 // Список команд по алфавиту; клавиша с буквой — переход к букве, EXE — вставить в выражение
+let catLast = '';                      // при следующем открытии — на той же команде
 function openCatalog(ed) {
   const names = new Map();
-  for (const t of [...PRE.keys(), ...FNA.keys(), 'Ans', 'List ', 'Mat ', 'Ran# ', 'Int÷', 'Rmdr', '!', 'π', '%', '°']) {
+  for (const t of [...PRE.keys(), ...FNA.keys(), 'Ans', 'List ', 'Mat ', 'Ran# ', 'Int÷', 'Rmdr', '!', 'π', '%', '°', 'Rnd']) {
     if (t === G.NEG || t === G.TEN || t === G.CBRT || t === '√') continue;
     names.set(t, t);
   }
   names.set(G.PERM, 'nPr'); names.set(G.COMB, 'nCr'); names.set(G.YV, 'Y (graph)');
   const items = [...names.entries()].map(([tok, show]) => ({ tok, show: show.trim() })).sort((a, b) => a.show.localeCompare(b.show, 'en', { sensitivity: 'base' }));
+  const at = Math.max(0, items.findIndex((it) => it.tok === catLast));
   pushModal({
-    sel: 0, top: 0,
+    sel: at, top: Math.max(0, Math.min(at, items.length - 6)),
     key(k) {
       const n = items.length;
       if (k.id === 'UP') this.sel = (this.sel + n - 1) % n;
       else if (k.id === 'DOWN') this.sel = (this.sel + 1) % n;
-      else if (k.id === 'EXE' || k.id === 'F1') { popModal(); edInsert(ed, items[this.sel].tok); return; }
+      else if (k.id === 'EXE' || k.id === 'F1') { popModal(); catLast = items[this.sel].tok; edInsert(ed, catLast); return; }
       else if (k.id === 'EXIT' || k.id === 'AC') { popModal(); return; }
       else {
         const ch = ALPHA_KEY[k.id];

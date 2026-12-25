@@ -223,7 +223,8 @@ function numFromLiteral(mant, exp) {
 }
 
 // Приближение дробью (для S⇔D, когда точной формы нет)
-function ratApprox(v) {
+// tol — допуск, len — сколько всего цифр может быть в числителе и знаменателе
+function ratApprox(v, tol, len) {
   if (!Number.isFinite(v) || Math.abs(v) > 1e10) return null;
   const neg = v < 0, x0 = Math.abs(v);
   if (Number.isInteger(x0)) return exInt(v);
@@ -233,8 +234,8 @@ function ratApprox(v) {
     const h = a * h1 + h0, k = a * k1 + k0;
     if (h > 1e10 || k > 1e9) return null;
     h0 = h1; h1 = h; k0 = k1; k1 = k;
-    if (Math.abs(h / k - x0) <= 4e-15 * Math.max(1, x0)) {
-      if (String(h).length + String(k).length > 9) return null;
+    if (Math.abs(h / k - x0) <= (tol || 4e-15) * Math.max(1, x0)) {
+      if (String(h).length + String(k).length > (len || 9)) return null;
       return exRat(neg ? -h : h, k);
     }
     const f = x - a;
@@ -286,8 +287,9 @@ function exactRow(ex) {
   const I = (n) => D(String(Math.abs(n)));
   if (ex.pi) {
     const [n, d] = t[0];
-    if (digitsOf(n) + digitsOf(d) > 9) return null;
-    const sign = n < 0 ? ['−'] : [], an = Math.abs(n);
+    const sign = n < 0 ? ['−'] : [], an = Math.abs(n), w = Math.floor(an / d);
+    // nπ — пока n меньше миллиона; (a b/c)π — не больше 8 цифр в a, b и c, в знаменателе не больше трёх
+    if (d === 1 ? an >= 1e6 : digitsOf(d) > 3 || (w ? digitsOf(w) : 0) + digitsOf(an - w * d) + digitsOf(d) > 8) return null;
     if (d === 1) return [...sign, ...(an === 1 ? [] : I(an)), 'π'];
     return [...sign, tplFrac(I(an), I(d)), 'π'];
   }
@@ -304,9 +306,9 @@ function exactRow(ex) {
   }
   // корни: (a√b + c√d)/e
   const lcm = t.length === 2 ? (t[0][1] / igcd(t[0][1], t[1][1])) * t[1][1] : t[0][1];
-  if (lcm >= 100) return null;
+  // пределы проверяются до приведения к общему знаменателю: √3/11+√2/10 = (10√3+11√2)/110
+  if (t.some(([n, d, r]) => d >= 100 || r >= 1000 || Math.abs(n) >= 100)) return null;
   let terms = t.map(([n, d, r]) => [n * (lcm / d), r]);
-  if (terms.some(([a, r]) => Math.abs(a) >= 100 || r >= 1000)) return null;
   if (terms.length === 2 && terms[0][0] < 0 && terms[1][0] > 0) terms = [terms[1], terms[0]];
   const body = ([a, r]) => (r === 1 ? I(a) : [...(Math.abs(a) === 1 ? [] : I(a)), tplSqrt(I(r))]);
   if (terms.length === 1) {

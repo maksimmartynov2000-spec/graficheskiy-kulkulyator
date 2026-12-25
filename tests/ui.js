@@ -72,8 +72,7 @@ const { open } = require('./web');
   await K('EXIT');
   // списки
   await K('SHIFT MUL 1 COMMA 2 COMMA 3 SHIFT DIV STO SHIFT 1 1 EXE');
-  await has('Ans', 'список-ответ открывается в просмотре');
-  await K('EXIT');
+  eq((await last()).kind, 'list', 'список-ответ виден в истории');
   eq(await ev(() => window.__calc.mem.lists[0].map((x) => x.v).join()), '1,2,3', '{1,2,3}→List 1');
   // строчный ввод
   await K('SHIFT MENU F2 EXIT 1 FRAC 3 ADD 1 FRAC 6 EXE');

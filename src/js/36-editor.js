@@ -2,33 +2,91 @@
 
 const cloneRow = (row) => row.map((it) => (typeof it === 'string' ? it : { t: it.t, s: it.s.map(cloneRow) }));
 
-// Строка с шаблонами → знаки для разбора
-function rowTokens(row) {
+// Строка с шаблонами → знаки для разбора. map (если дан) — для каждого знака место в строке: [строка, номер, «уже после»]
+function rowTokens(row, map) {
   const out = [];
-  for (const it of row) {
-    if (typeof it === 'string') { out.push(it); continue; }
-    const s = it.s.map(rowTokens);
-    const P = (a) => ['(', ...a, ')'];
+  row.forEach((it, idx) => {
+    if (typeof it === 'string') { out.push(it); if (map) map.push([row, idx]); return; }
+    const s = it.s.map((r) => { const m = map ? [] : null, t = rowTokens(r, m); return { t, m, r }; });
+    const put = (...a) => {
+      for (const x of a) {
+        if (typeof x === 'string') { out.push(x); if (map) map.push([row, idx]); }
+        else if (x.end) { out.push(')'); if (map) map.push([x.end, x.end.length, true]); }
+        else { for (const t of x.t) out.push(t); if (map) map.push(...x.m); }
+      }
+    };
+    const P = (a) => ['(', a, { end: a.r }];
     switch (it.t) {
-      case 'frac': out.push('(', ...P(s[0]), '÷', ...P(s[1]), ')'); break;
-      case 'mixed': out.push('(', ...P(s[0]), '+', ...P(s[1]), '÷', ...P(s[2]), ')'); break;
-      case 'sqrt': out.push('(', '√', ...P(s[0]), ')'); break;
-      case 'cbrt': out.push('(', G.CBRT, ...P(s[0]), ')'); break;
-      case 'root': out.push('(', ...P(s[0]), G.XRT, ...P(s[1]), ')'); break;
-      case 'pow': out.push('^', ...P(s[0])); break;
-      case 'pow10': out.push('(', '1', '0', '^', ...P(s[0]), ')'); break;
-      case 'epow': out.push('(', 'e^', ...P(s[0]), ')'); break;
-      case 'abs': out.push('(', 'Abs ', ...P(s[0]), ')'); break;
-      case 'logab': out.push('logab(', ...s[0], ',', ...s[1], ')'); break;
-      case 'int': out.push('∫(', ...s[0], ',', ...s[1], ',', ...s[2], ')'); break;
-      case 'ddx': out.push('d/dx(', ...s[0], ',', ...s[1], ')'); break;
-      case 'd2dx': out.push('d²/dx²(', ...s[0], ',', ...s[1], ')'); break;
-      case 'sum': out.push('Σ(', ...s[0], ',', ...s[1], ',', ...s[2], ',', ...s[3], ')'); break;
+      case 'frac': put('(', ...P(s[0]), '÷', ...P(s[1]), ')'); break;
+      case 'mixed': put('(', ...P(s[0]), '+', ...P(s[1]), '÷', ...P(s[2]), ')'); break;
+      case 'sqrt': put('(', '√', ...P(s[0]), ')'); break;
+      case 'cbrt': put('(', G.CBRT, ...P(s[0]), ')'); break;
+      case 'root': put('(', ...P(s[0]), G.XRT, ...P(s[1]), ')'); break;
+      case 'pow': put('^', ...P(s[0])); break;
+      case 'pow10': put('(', '1', '0', '^', ...P(s[0]), ')'); break;
+      case 'epow': put('(', 'e^', ...P(s[0]), ')'); break;
+      case 'abs': put('(', 'Abs ', ...P(s[0]), ')'); break;
+      case 'logab': put('logab(', s[0], ',', s[1], ')'); break;
+      case 'int': put('∫(', s[0], ',', s[1], ',', s[2], ')'); break;
+      case 'ddx': put('d/dx(', s[0], ',', s[1], ')'); break;
+      case 'd2dx': put('d²/dx²(', s[0], ',', s[1], ')'); break;
+      case 'sum': put('Σ(', s[0], ',', s[1], ',', s[2], ',', s[3], ')'); break;
       default:
     }
-  }
+  });
   return out;
 }
+// Поставить курсор туда, где случилась ошибка (e.pos — номер знака, e.after — курсор после него)
+function edToError(ed, e) {
+  if (e.pos === undefined) return;
+  const map = [];
+  rowTokens(ed.root, map);
+  const q = map[Math.min(e.pos, map.length - 1)];
+  if (!q) return;
+  ed.row = q[0];
+  ed.i = e.pos >= map.length || (e.after && !q[2]) ? q[1] + 1 : q[1];
+  ed.i = Math.min(ed.i, ed.row.length);
+}
+
+// Разобрать набранное; при ошибке курсор встаёт на её место
+function edParse(ed, conv) {
+  try { return parse(conv ? conv(ed.tokens()) : ed.tokens()); } catch (e) { if (e instanceof CalcError) edToError(ed, e); throw e; }
+}
+
+// Где начинается операнд слева от места i: число, буква, скобка, степень — всё до знака действия или функции
+const ED_POST = new Set([G.SQ, G.INV, '!', '°', G.RAD, G.GRA, G.DMS, '%']);
+function edLeftOperand(row, i) {
+  let j = i;
+  const open = (t) => t[t.length - 1] === '(';
+  while (j > 0) {
+    const t = row[j - 1];
+    if (typeof t === 'object' || ED_POST.has(t) || /^[0-9.A-Zrθxi]$/.test(t) || t === 'π' || t === 'Ans' || t === G.EE || t === 'List ' || t === 'Mat ' || t === G.YV) { j--; continue; }
+    if (t === G.NEG && j > 1 && row[j - 2] === G.EE) { j--; continue; }
+    if (t === ')' || t === '}' || t === ']') {
+      const isOpen = t === ')' ? open : (q) => q === (t === '}' ? '{' : '[');
+      let k = j - 2, n = 1;
+      for (; k >= 0; k--) { const q = row[k]; if (typeof q !== 'string') continue; if (q === t) n++; else if (isOpen(q) && --n === 0) break; }
+      if (k < 0) break;
+      j = k;
+      continue;
+    }
+    break;
+  }
+  return j;
+}
+// Где кончается то, что после INS станет аргументом функции: скобка или функция целиком, иначе — всё до первой скобки или функции
+function edRightOperand(row, i) {
+  const open = (t) => typeof t === 'string' && t[t.length - 1] === '(';
+  if (i >= row.length) return i;
+  let k = i;
+  if (typeof row[k] === 'object') return k + 1;
+  while (typeof row[k] === 'string' && PRE.has(row[k]) && k + 1 < row.length) k++;
+  if (open(row[k])) { let n = 0; for (; k < row.length; k++) { if (open(row[k])) n++; else if (row[k] === ')' && --n === 0) return k + 1; } return row.length; }
+  if (k > i) return edLeftEnd(row, k);
+  while (k < row.length && typeof row[k] === 'string' && !open(row[k]) && !PRE.has(row[k]) && row[k] !== ')') k++;
+  return k;
+}
+const edLeftEnd = (row, k) => { while (k < row.length && typeof row[k] === 'string' && (/^[0-9.A-Zrθxi]$/.test(row[k]) || row[k] === 'π')) k++; return k; };
 
 // Куда ведут ▲ и ▼ внутри шаблона: (слот, направление −1 вверх / +1 вниз) → слот или −1
 const VMAP = {
@@ -48,10 +106,12 @@ class MathEd {
     this.root = [];
     this.row = this.root;
     this.i = 0;
+    this.wrap = false;                // INS в Math: следующая функция возьмёт аргументом то, что справа
+    this.over = false;                // INS в Line: замена вместо вставки
     this.lay = null;                  // последняя раскладка (для ▲▼ по ближайшему месту)
   }
   get empty() { return !this.root.length; }
-  clear() { if (this.root.length) this.snap(); this.root = []; this.row = this.root; this.i = 0; }
+  clear() { if (this.root.length) this.snap(); this.wrap = false; this.over = false; this.root = []; this.row = this.root; this.i = 0; }
 
   // Путь к курсору от корня: шаги [номер в строке, место шаблона] и позиция в последней строке
   path() {
@@ -73,7 +133,7 @@ class MathEd {
     }
     this.row = row; this.i = Math.min(path.i, row.length);
   }
-  // UNDO: запоминаем выражение перед удалением и возвращаем по ALPHA DEL (повторный UNDO — вернуть как было)
+  // UNDO: запоминаем выражение и курсор перед каждой клавишей и возвращаем по ALPHA DEL (повторный UNDO — вернуть как было)
   snap() { this.undoBuf = { root: cloneRow(this.root), path: this.path() }; }
   undo() {
     if (!this.undoBuf) return false;
@@ -83,7 +143,7 @@ class MathEd {
     this.undoBuf = now;
     return true;
   }
-  set(row, atStart) { this.root = cloneRow(row || []); this.row = this.root; this.i = atStart ? 0 : this.root.length; }
+  set(row, atStart) { this.wrap = false; this.over = false; this.root = cloneRow(row || []); this.row = this.root; this.i = atStart ? 0 : this.root.length; }
   get() { return cloneRow(this.root); }
   tokens() { return rowTokens(this.root); }
 
@@ -103,13 +163,28 @@ class MathEd {
     return row === this.root ? null : find(this.root);
   }
 
-  ins(tok) { this.row.splice(this.i, 0, tok); this.i++; }
+  ins(tok) { this.row.splice(this.i, this.over && !this.math && this.i < this.row.length ? 1 : 0, tok); this.i++; }
   insAll(toks) { for (const t of toks) this.ins(t); }
   tpl(type, first) {
     const node = { t: type, s: Array.from({ length: TPL_SLOTS[type] }, () => []) };
     this.row.splice(this.i, 0, node);
+    if (this.wrap) {
+      const at = this.i + 1, n = edRightOperand(this.row, at) - at;
+      node.s[first || 0].push(...this.row.splice(at, n));
+    }
     this.row = node.s[first || 0];
     this.i = 0;
+    return node;
+  }
+  // Дробь забирает набранное перед ней: 6 ▭/▭ 4 → 6/4; пусто слева — пустой шаблон
+  tplTake(type) {
+    const row = this.row, a = this.wrap ? this.i : edLeftOperand(row, this.i);
+    if (a === this.i) return this.tpl(type);
+    const left = row.splice(a, this.i - a);
+    this.i = a;
+    const node = this.tpl(type);
+    node.s[0].push(...left);
+    this.row = node.s[1]; this.i = 0;
     return node;
   }
 

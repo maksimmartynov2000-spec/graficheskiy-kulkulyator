@@ -23,4 +23,41 @@ module.exports = (t, ans) => {
   t('11-10', 'Memory: вопрос перед удалением', 'MENU TAN F1 F6', 'Delete All The');
   t('12-4', 'Reset: ALL — на второй странице, F2', 'MENU FRAC F5 F6 F2', 'Reset OK?', 'Initialize All');
   t('12-5', 'Reset MAIN сбрасывает и Setup', `MENU 1 SHIFT MENU ${TO(6)} F1 EXIT MENU FRAC F5 F2 F1`, 'Reset!', 'Main Memory', st('S.angle === "Rad"'));
+  // ---------- ввод (гл. 1) ----------
+  const R = 'MENU 1 ', top = 'UI.apps.run', H = (e) => st(`(() => { const r = ${top}, h = r.hist, e = h[h.length - 1]; return ${e}; })()`);
+  const V = (v) => H(`e.kind === "num" && Math.abs(e.val.v - (${v})) < 1e-9`);
+  t('1-22', 'дробь забирает число слева', R + '6 FRAC 4 MUL 5 EXE', V('3 / 10'));
+  t('1-22', 'смешанная дробь забирает целую часть', R + '3 SHIFT FRAC 1 RIGHT 4 EXE', V('3.25'));
+  t('1-20', 'дробь после знака ×', R + '2 MUL 2 FRAC 5 EXE', V('0.8'));
+  t('1-25', 'дробь забирает скобку со степенью', R + 'LPAR 1 ADD 2 RPAR SQR FRAC 2 EXE', V('4.5'));
+  t('1-16', '1+∫(x+1) от 0 до 1 = 5/2', R + '1 ADD OPTN F4 F4 XTT ADD 1 RIGHT 0 RIGHT 1 EXE', H('e.val.ex && JSON.stringify(e.val.ex.t) === "[[5,2,1]]"'));
+  t('1-10', 'курсор на месте ошибки', R + '1 4 DIV 0 MUL 2 DOT 3 EXE EXIT LEFT 1 EXE', V('3.22'));
+  t('1-21', '▲ останавливается на ответах', R + '1 ADD 2 EXE MUL 2 EXE UP UP UP UP LEFT DEL 3 EXE', st(`${top}.hist.map((e) => e.val.v).join() === "4,8"`));
+  t('1-20', 'удаление строки с выбранным ответом', R + '1 ADD 2 EXE UP F2 F1', st(top + '.hist.length === 0'));
+  t('1-20', 'список-ответ в истории', R + 'SHIFT MUL 1 COMMA 2 SHIFT DIV MUL 2 FRAC 3 EXE', H('e.kind === "list"'), 'JUMP');
+  t('1-20', 'матрица-ответ в истории', R + 'SHIFT ADD SHIFT ADD 1 COMMA 2 SHIFT SUB SHIFT ADD 3 COMMA 4 SHIFT SUB SHIFT SUB MUL 2 EXE', H('e.kind === "mat" && e.val[1][1].v === 8'));
+  t('1-19', 'UNDO отменяет последнюю клавишу', R + '1 ADD 2 ALPHA DEL 5 EXE', V('6'));
+  t('1-19', 'UNDO отменяет движение курсора', R + '1 2 LEFT ALPHA DEL 3 EXE', V('123'));
+  t('1-17', 'INS: корень берёт скобку справа', R + '1 ADD LPAR 2 ADD 7 RPAR ADD 4 ' + TO(7, 'LEFT') + ' SHIFT DEL SHIFT SQR EXE', V('8'));
+  t('1-9', 'INS в Line: замена', 'MENU 1 SHIFT MENU F2 EXIT 4 DOT 1 2 MUL 6 DOT 4 EXE LEFT LEFT LEFT LEFT SHIFT DEL 7 DOT 1 EXE', V('29.252'));
+  t('1-10', 'Line: правка вызванной строки — новое вычисление', 'MENU 1 SHIFT MENU F2 EXIT 1 ADD 2 EXE AC UP DEL 5 EXE', st(`${top}.hist.map((e) => e.val.v).join() === "3,6"`));
+  t('2-11', 'Line: запись в память не меняет Ans', 'MENU 1 SHIFT MENU F2 EXIT 7 EXE 5 STO ALPHA LOG EXE SHIFT NEG EXE', V('7'));
+  t('1-9', 'Math: ◀ после ответа не возвращает выражение', R + '1 ADD 2 EXE LEFT 5 EXE', V('5'));
+  t('2-5', '√3/11+√2/10 — общий знаменатель 110', R + 'SHIFT SQR 3 RIGHT FRAC 1 1 RIGHT ADD SHIFT SQR 2 RIGHT FRAC 1 0 EXE', st(`JSON.stringify(${top}.entryRow(${top}.hist[0])).includes('"1","1","0"')`));
+  t('2-6', '123456π×9 — десятичный ответ', R + '1 2 3 4 5 6 SHIFT EXP MUL 9 EXE', st(`${top}.entryRow(${top}.hist[0]).join("") === "3490636.164"`));
+  t('1-12', 'CATALOG открывается на последней команде', R + 'SHIFT 4 ' + TO(3) + ' EXE AC SHIFT 4 EXE', st(`${top}.ed.root.length === 1 && ${top}.ed.root[0] !== "Abs "`));
+  // ---------- OPTN и VARS ----------
+  t('2-2', 'Rnd на F4', R + 'SHIFT MENU ' + TO(2, 'UP') + ' F1 3 EXE EXIT 2 0 0 DIV 7 SHIFT SD EXE OPTN F6 F4 F4 EXE MUL 1 4 EXE', V('399.994'));
+  t('2-15', '2°20′30″+0°39′30″', R + '2 OPTN F6 F5 F4 2 0 F4 3 0 F4 ADD 0 F4 3 9 F4 3 0 F4 EXE', V('3'));
+  t('2-15', '▶DMS', R + '2 DOT 2 5 5 OPTN F6 F5 F6 F3 EXE', H('e.form === "dms"'));
+  t('2-20', 'Pol( на второй странице ANGLE', R + 'OPTN F6 F5 F6 F1 3 COMMA 4 RPAR EXE', H('e.kind === "list" && e.val[0].v === 5'));
+  t('2-24', 'Int÷ на третьей странице CALC', R + '1 7 OPTN F4 F6 F6 F1 5 EXE', V('3'));
+  t('6-29', 'NormPD со списком', R + 'OPTN F5 F3 F1 F1 SHIFT MUL 1 COMMA 2 COMMA 3 SHIFT DIV COMMA 1 DOT 5 COMMA 2 RPAR EXE', H('e.kind === "list" && Math.abs(e.val[1].v - 0.2659615) < 1e-6'));
+  t('6-30', 'StdDev на F4', R + 'OPTN F5 F4 SHIFT MUL 1 COMMA 2 COMMA 3 SHIFT DIV RPAR EXE', V('1'));
+  t('6-28', 't( на второй странице PROB', R + 'OPTN F6 F3 F6 F4', st(top + '.ed.root[0] === "t("'));
+  t('8-54', 'VARS: подпись pitch', R + 'VARS F1 F3', 'pitch');
+  // ---------- матрицы и комплексные ----------
+  t('2-41', 'Mat x — то же, что Mat X', R + 'SHIFT ADD SHIFT ADD 4 SHIFT SUB SHIFT SUB STO SHIFT 2 XTT EXE', st('mem.mats.X && mem.mats.X[0][0].v === 4'));
+  t('2-42', 'новый размер матрицы стирает содержимое', R + 'SHIFT ADD SHIFT ADD 4 SHIFT SUB SHIFT SUB STO SHIFT 2 ALPHA XTT EXE F3 F3 2 EXE 2 EXE EXE EXIT EXIT', st('mem.mats.A.length === 2 && mem.mats.A[0][0].v === 0'));
+  t('2-50', '{2,3}→Dim Mat C', R + 'SHIFT MUL 2 COMMA 3 SHIFT DIV STO OPTN F2 F6 F2 SHIFT 2 ALPHA LN EXE', st('mem.mats.C && mem.mats.C.length === 2 && mem.mats.C[0].length === 3'));
 };

@@ -7,6 +7,7 @@
 class LList { constructor(a) { this.a = a; } }
 class Mat { constructor(m) { this.m = m; } }
 const DONE = { done: true };
+const CANT_SOLVE = 'Can\'t Solve!\nAdjust initial\nvalue or bounds.\nThen try again';
 const isL = (x) => x instanceof LList;
 const isM = (x) => x instanceof Mat;
 const needNum = (x) => { if (isCx(x)) fail('Non-Real ERROR'); if (!isNum(x)) fail('Argument ERROR'); return x; };
@@ -36,15 +37,15 @@ const FNA = new Map([
   ['StdDev(', 'stddev'], ['Variance(', 'variance'],
   ['Augment(', 'augment'], ['Fill(', 'fill'], ['SortA(', 'sorta'], ['SortD(', 'sortd'],
   ['List→Mat(', 'l2m'], ['Mat→List(', 'm2l'],
-  ['P(', 'Pz'], ['Q(', 'Qz'], ['R(', 'Rz'],
+  ['P(', 'Pz'], ['Q(', 'Qz'], ['R(', 'Rz'], ['t(', 'tz'],
   ['NormPD(', 'normpd'], ['NormCD(', 'normcd'], ['InvNormCD(', 'invnorm'],
   ['BinomialPD(', 'binpd'], ['BinomialCD(', 'bincd'], ['PoissonPD(', 'poipd'], ['PoissonCD(', 'poicd']
 ]);
 const RELS = new Set(['=', '≠', '>', '<', '≥', '≤']);
 // Величины из меню VARS (Xmin, x̄, Strt…): знак → функция, дающая текущее значение. Заполняется в 61-vars.js
 const EXT_VARS = new Map();
-const CX_POLAR = '▶r∠θ', CX_RECT = '▶a+bi';   // команды в конце выражения: показать ответ как r∠θ или как a+bi
-let cxHint = null;                            // какой вид ответа запрошен в последнем расчёте ('polar' | 'rect')
+const CX_POLAR = '▶r∠θ', CX_RECT = '▶a+bi', DMS_CMD = '▶DMS';   // команды в конце выражения: показать ответ как r∠θ или как a+bi
+let cxHint = null;                            // какой вид ответа запрошен в последнем расчёте ('polar' | 'rect' | 'dms')
 const cxTakeHint = () => { const h = cxHint; cxHint = null; return h; };   // забрать запрос и сбросить его
 const varOf = (t) => (t === 'x' ? 'X' : t !== undefined && Object.prototype.hasOwnProperty.call(VIX, t) ? t : undefined);
 const isDigit = (t) => t.length === 1 && t >= '0' && t <= '9';
@@ -87,8 +88,9 @@ function parse(toks) {
   const pt = () => (i < lx.length ? lx[i].t : undefined);
   const pos = () => (i < lx.length ? lx[i].pos : toks.length);
   const syn = () => fail('Syntax ERROR', pos());
+  const mk = (n) => { n.e = pos() - 1; return n; };      // e — где в строке кончается эта часть: сюда встанет курсор при ошибке
   const eat = (t) => { if (i < lx.length && lx[i].t === t) { i++; return true; } return false; };
-  const atEnd = () => i >= lx.length || lx[i].t === '→' || lx[i].t === CX_POLAR || lx[i].t === CX_RECT;
+  const atEnd = () => i >= lx.length || lx[i].t === '→' || lx[i].t === CX_POLAR || lx[i].t === CX_RECT || lx[i].t === DMS_CMD;
   const close = (t) => { if (!eat(t) && !atEnd()) syn(); };
 
   const startsL5 = () => {
@@ -107,47 +109,47 @@ function parse(toks) {
 
   function pRel() {
     let a = pAdd();
-    while (RELS.has(pt())) { const op = lx[i++].t; a = { k: 'bin', op, a, b: pAdd() }; }
+    while (RELS.has(pt())) { const op = lx[i++].t; a = mk({ k: 'bin', op, a, b: pAdd() }); }
     return a;
   }
   function pAdd() {
     let a = pMul();
     for (;;) {
       const t = pt();
-      if (t === '+' || t === '−') { i++; a = { k: 'bin', op: t, a, b: pMul() }; } else return a;
+      if (t === '+' || t === '−') { i++; a = mk({ k: 'bin', op: t, a, b: pMul() }); } else return a;
     }
   }
   function pMul() {
     let a = pNpr();
     for (;;) {
       const t = pt();
-      if (t === '×' || t === '÷' || t === 'Int÷' || t === 'Rmdr') { i++; a = { k: 'bin', op: t, a, b: pNpr() }; } else return a;
+      if (t === '×' || t === '÷' || t === 'Int÷' || t === 'Rmdr') { i++; a = mk({ k: 'bin', op: t, a, b: pNpr() }); } else return a;
     }
   }
   function pNpr() {
     let a = pImp7();
     for (;;) {
       const t = pt();
-      if (t === G.PERM || t === G.COMB) { i++; a = { k: 'bin', op: t === G.PERM ? 'nPr' : 'nCr', a, b: pImp7() }; }
-      else if (t === '∠') { i++; a = { k: 'bin', op: '∠', a, b: pImp7() }; }      // полярная запись r∠θ
+      if (t === G.PERM || t === G.COMB) { i++; a = mk({ k: 'bin', op: t === G.PERM ? 'nPr' : 'nCr', a, b: pImp7() }); }
+      else if (t === '∠') { i++; a = mk({ k: 'bin', op: '∠', a, b: pImp7() }); }      // полярная запись r∠θ
       else return a;
     }
   }
   function pImp7() {                 // 2√3, 2(3), (1)(2), 2 sin 30
     let a = pPre();
-    while (startsOperand()) a = { k: 'bin', op: '×', a, b: pPre() };
+    while (startsOperand()) a = mk({ k: 'bin', op: '×', a, b: pPre() });
     return a;
   }
   function pPre() {                  // sin, √, (−) …
     const t = pt();
-    if (t === '−') { i++; return { k: 'pre', f: 'neg', a: pPre() }; }
+    if (t === '−') { i++; return mk({ k: 'pre', f: 'neg', a: pPre() }); }
     if (t === '+') { i++; return pPre(); }
-    if (t !== undefined && PRE.has(t)) { i++; return { k: 'pre', f: PRE.get(t), a: pPre() }; }
+    if (t !== undefined && PRE.has(t)) { i++; return mk({ k: 'pre', f: PRE.get(t), a: pPre() }); }
     return pImp5();
   }
   function pImp5() {                 // 2π, 3A, XY
     let a = pFrac();
-    while (startsL5()) a = { k: 'bin', op: '×', a, b: pFrac() };
+    while (startsL5()) a = mk({ k: 'bin', op: '×', a, b: pFrac() });
     return a;
   }
   function pFrac() {                 // a⌟b, a⌟b⌟c
@@ -155,38 +157,43 @@ function parse(toks) {
     if (pt() !== G.FRC) return a;
     i++;
     const b = pPow();
-    if (pt() !== G.FRC) return { k: 'bin', op: '÷', a, b };
+    if (pt() !== G.FRC) return mk({ k: 'bin', op: '÷', a, b });
     i++;
-    return { k: 'mixed', a, b, c: pPow() };
+    return mk({ k: 'mixed', a, b, c: pPow() });
   }
   function pPow() {
     let a = pPost();
     for (;;) {
       const t = pt();
-      if (t === '^') { i++; a = { k: 'bin', op: '^', a, b: pPowOp() }; }
-      else if (t === G.XRT) { i++; a = { k: 'bin', op: 'xrt', a, b: pPowOp() }; }
+      if (t === '^') { i++; a = mk({ k: 'bin', op: '^', a, b: pPowOp() }); }
+      else if (t === G.XRT) { i++; a = mk({ k: 'bin', op: 'xrt', a, b: pPowOp() }); }
       else return a;
     }
   }
   function pPowOp() {
     const t = pt();
-    if (t === '−' || t === G.NEG) { i++; return { k: 'pre', f: 'neg', a: pPowOp() }; }
+    if (t === '−' || t === G.NEG) { i++; return mk({ k: 'pre', f: 'neg', a: pPowOp() }); }
     if (t === '+') { i++; return pPowOp(); }
-    if (t !== undefined && PRE.has(t)) { i++; return { k: 'pre', f: PRE.get(t), a: pPowOp() }; }
+    if (t !== undefined && PRE.has(t)) { i++; return mk({ k: 'pre', f: PRE.get(t), a: pPowOp() }); }
     return pPost();
   }
   function pPost() {
     let a = pPrim();
     for (;;) {
       const t = pt();
-      if (t !== undefined && POST.has(t)) { i++; a = { k: 'post', f: POST.get(t), a }; }
+      if (t === G.DMS) {              // 2°20°30°: градусы, минуты, секунды
+        i++;
+        const q = [a];
+        while (q.length < 3 && i < lx.length && lx[i].n) { q.push({ k: 'num', v: lx[i].n }); i++; if (!eat(G.DMS)) syn(); }
+        a = mk({ k: 'dms', q });
+      } else if (t !== undefined && POST.has(t)) { i++; a = mk({ k: 'post', f: POST.get(t), a }); }
       else if (t === '[' && (a.k === 'listref' || a.k === 'matref')) {
         i++;
         const p = pRel();
         let q = null;
         if (eat(',')) q = pRel();
         close(']');
-        a = { k: 'idx', a, i: p, j: q };
+        a = mk({ k: 'idx', a, i: p, j: q });
       } else return a;
     }
   }
@@ -222,19 +229,19 @@ function parse(toks) {
     }
     if (t === 'List ') {
       i++;
-      if (eat('Ans')) return { k: 'listref', n: 'Ans' };
+      if (eat('Ans')) return mk({ k: 'listref', n: 'Ans' });
       const q = lx[i];
       if (!q || !q.n || !Number.isInteger(q.n.v) || q.n.v < 1 || q.n.v > 26) syn();
       i++;
-      return { k: 'listref', n: q.n.v };
+      return mk({ k: 'listref', n: q.n.v });
     }
     if (t === 'Mat ') {
       i++;
-      if (eat('Ans')) return { k: 'matref', n: 'Ans' };
-      const q = pt();
+      if (eat('Ans')) return mk({ k: 'matref', n: 'Ans' });
+      const q = varOf(pt());          // Mat x — то же, что Mat X
       if (q === undefined || q.length !== 1 || q < 'A' || q > 'Z') syn();
       i++;
-      return { k: 'matref', n: q };
+      return mk({ k: 'matref', n: q });
     }
     if (t === G.YV) {
       i++;
@@ -243,23 +250,29 @@ function parse(toks) {
       i++;
       let arg = null;
       if (eat('(')) { arg = pRel(); close(')'); }
-      return { k: 'yfn', n: q.n.v, arg };
+      return mk({ k: 'yfn', n: q.n.v, arg });
     }
-    if (t === 'Ran# ') { i++; if (i < lx.length && lx[i].n) i++; return { k: 'call', f: 'ran', args: [] }; }
+    if (t === 'Rnd') { i++; return mk({ k: 'rnd' }); }
+    if (t === 'Ran# ') { i++; if (i < lx.length && lx[i].n) i++; return mk({ k: 'call', f: 'ran', args: [] }); }
     if (FNA.has(t)) {
       i++;
       const args = [];
       if (pt() !== ')' && !atEnd()) { do { args.push(pRel()); } while (eat(',')); }
       close(')');
-      return { k: 'call', f: FNA.get(t), args };
+      return mk({ k: 'call', f: FNA.get(t), args });
     }
     return syn();
   }
 
   if (!lx.length) syn();
   let e = pRel();
-  if (pt() === CX_POLAR || pt() === CX_RECT) { e = { k: 'cxform', f: pt() === CX_POLAR ? 'polar' : 'rect', a: e }; i++; }
+  if (pt() === CX_POLAR || pt() === CX_RECT || pt() === DMS_CMD) { e = { k: 'cxform', f: pt() === CX_POLAR ? 'polar' : pt() === DMS_CMD ? 'dms' : 'rect', a: e }; i++; }
   if (eat('→')) {
+    if (eat('Dim ')) {                 // 5→Dim List 3, {2,3}→Dim Mat C
+      const tg = pPrim();
+      if (i < lx.length || !['listref', 'matref'].includes(tg.k) || tg.n === 'Ans') syn();
+      return { k: 'stodim', a: e, tg };
+    }
     const tg = pPost();
     if (i < lx.length || !['var', 'listref', 'matref', 'idx'].includes(tg.k)) syn();
     return { k: 'sto', a: e, tg };
@@ -343,7 +356,10 @@ function s1(f, x) {
     case 'frac':
       if (x.ex && exIsRat(x.ex)) return sSub(x, RI(Math.trunc(x.v)));
       break;
-    case 'sin': case 'cos': case 'tan': { const e = trigExact(f, x); if (e) return e; break; }
+    case 'sin': case 'cos': case 'tan': {
+      if (Math.abs(x.v) >= (S.angle === 'Deg' ? 9e9 : S.angle === 'Rad' ? 5e7 * Math.PI : 1e10)) fail('Ma ERROR');   // предел аргумента
+      const e = trigExact(f, x); if (e) return e; break;
+    }
     case 'asin': case 'acos': case 'atan': { const e = atrigExact(f, x); if (e) return e; break; }
     case 'deg': case 'rad': case 'gra': return angMark(f, x);
     case 'log': case 'ln':
@@ -358,7 +374,7 @@ function s1(f, x) {
 function s2(op, a, b) {
   if (isCx(a) || isCx(b) || op === '∠') return cx2(op, a, b);
   // в комплексном режиме степень отрицательного числа с нецелым показателем — главное комплексное значение
-  if (S.cplx !== 'Real' && ((op === '^' && a.v < 0 && !Number.isInteger(b.v)) || (op === 'xrt' && b.v < 0 && !(Number.isInteger(a.v) && a.v % 2)))) return cx2(op, a, b);
+  if (S.cplx !== 'Real' && ((op === '^' && a.v < 0 && !Number.isInteger(b.v)) || (op === 'xrt' && b.v < 0))) return cx2(op, a, b);
   switch (op) {
     case '+': return sAdd(a, b);
     case '−': return sSub(a, b);
@@ -469,7 +485,7 @@ function matInv(A) {
 function matPow(A, k) {
   const [r, c] = mDim(A);
   if (r !== c) fail('Dimension ERROR');
-  if (!Number.isInteger(k) || Math.abs(k) > 1000) fail('Ma ERROR');
+  if (!Number.isInteger(k) || Math.abs(k) > 32766) fail('Ma ERROR');
   if (k < 0) { A = matInv(A); k = -k; }
   let res = matIdent(r);
   while (k > 0) { if (k & 1) res = matMul(res, A); k >>= 1; if (k) A = matMul(A, A); }
@@ -498,9 +514,16 @@ const eqAst = (a) => (a.k === 'bin' && a.op === '=' ? { k: 'bin', op: '−', a: 
 const ran10 = () => Math.floor(rnd() * 1e10) / 1e10;
 function ranNorm() { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
 
+// Вычислить дерево. У ошибки без места (Ma ERROR и другие) запоминаем, после какой части выражения она случилась
+function evalAst(n) {
+  try { return evalNode(n); } catch (e) {
+    if (e instanceof CalcError && e.pos === undefined && n.e !== undefined) { e.pos = n.e; e.after = true; }
+    throw e;
+  }
+}
 let yfnHook = () => null;             // задаётся в 65-func.js: (n) → функция от X или null
 
-function evalAst(n) {
+function evalNode(n) {
   switch (n.k) {
     case 'num': return n.v;
     case 'var': return getVar(n.n);
@@ -522,6 +545,26 @@ function evalAst(n) {
     case 'mixed': {
       const a = needNum(evalAst(n.a)), b = needNum(evalAst(n.b)), c = needNum(evalAst(n.c));
       return a.v < 0 ? sSub(a, sDiv(b, c)) : sAdd(a, sDiv(b, c));
+    }
+    case 'dms': {
+      const v = n.q.map((q) => needNum(evalAst(q)));
+      return v.reduce((s, x, k) => (k ? sAdd(s, sDiv(x, RI(60 ** k))) : s), v[0]);
+    }
+    case 'rnd': {                    // Ans, округлённый до показанных знаков
+      const x = needNum(mem.ans || RI(0));
+      if (S.disp === 'Fix' && Math.abs(x.v) < 1e10) return R(Number(x.v.toFixed(S.dispN)), null, true);
+      return R(Number(x.v.toPrecision(S.disp === 'Sci' && S.dispN ? S.dispN : 10)), null, true);
+    }
+    case 'stodim': {
+      const v = evalAst(n.a), ok = (x) => { const k = needNum(x).v; if (!Number.isInteger(k) || k < 1 || k > 999) fail('Dimension ERROR'); return k; };
+      if (n.tg.k === 'listref') mem.lists[n.tg.n - 1] = Array.from({ length: ok(v) }, () => RI(0));
+      else {
+        if (!isL(v) || v.a.length !== 2) fail('Dimension ERROR');
+        const [r, c] = v.a.map(ok);
+        if (r > 20 || c > 20) fail('Dimension ERROR');
+        mem.mats[n.tg.n] = Array.from({ length: r }, () => Array.from({ length: c }, () => RI(0)));
+      }
+      return DONE;
     }
     case 'list': return new LList(n.items.map((q) => needScalar(evalAst(q))));
     case 'mat': return new Mat(n.rows.map((r) => r.map((q) => needScalar(evalAst(q)))));
@@ -574,6 +617,9 @@ function evalAst(n) {
   }
 }
 
+// Номер вместо списка: ΔList 1 = ΔList List 1, List→Mat(1,2) = List→Mat(List 1,List 2)
+const listNo = (x) => (isNum(x) && Number.isInteger(x.v) && x.v >= 1 && x.v <= 26 ? getList(x.v) : x);
+
 function evPre(f, x) {
   switch (f) {
     case 'sum': case 'prod': {
@@ -586,7 +632,7 @@ function evPre(f, x) {
       return RI(needList(x).length);
     case 'cuml': { let s = RI(0); return new LList(needList(x).map((q) => (s = sAdd(s, q)))); }
     case 'percent': { const a = needList(x), s = a.reduce((p, q) => sAdd(p, q), RI(0)); return new LList(a.map((q) => sDiv(sMul(q, RI(100)), s))); }
-    case 'dlist': { const a = needList(x); if (a.length < 2) fail('Dimension ERROR'); return new LList(a.slice(1).map((q, i) => sSub(q, a[i]))); }
+    case 'dlist': { const a = needList(listNo(x)); if (a.length < 2) fail('Dimension ERROR'); return new LList(a.slice(1).map((q, i) => sSub(q, a[i]))); }
     case 'det': { if (!isM(x)) fail('Argument ERROR'); const [r, c] = mDim(x); if (r !== c) fail('Dimension ERROR'); return matElim(x, false).det; }
     case 'trn': if (!isM(x)) fail('Argument ERROR'); return new Mat(x.m[0].map((_, j) => x.m.map((r) => r[j])));
     case 'ident': { const k = needNum(x).v; if (!Number.isInteger(k) || k < 1 || k > 20) fail('Argument ERROR'); return matIdent(k); }
@@ -594,8 +640,7 @@ function evPre(f, x) {
     default:
   }
   if (isM(x)) {
-    if (f === 'neg') return new Mat(x.m.map((r) => r.map((q) => s1('neg', q))));
-    if (f === 'abs') return new Mat(x.m.map((r) => r.map((q) => s1('abs', q))));
+    if (['neg', 'abs', 'int', 'frac', 'intg'].includes(f)) return new Mat(x.m.map((r) => r.map((q) => s1(f, q))));
     fail('Argument ERROR');
   }
   return isL(x) ? new LList(x.a.map((q) => s1(f, q))) : s1(f, needScalar(x));
@@ -679,7 +724,7 @@ function evCall(n) {
       const one = () => { let c = 0; for (let i = 0; i < m; i++) if (rnd() < p) c++; return RI(c); };
       return k ? new LList(Array.from({ length: k }, one)) : one();
     }
-    case 'ranlist': { argc(1); const k = int(0); if (k < 1 || k > 999) fail('Argument ERROR'); return new LList(Array.from({ length: k }, () => R(ran10(), null, true))); }
+    case 'ranlist': { argc(1, 2); const k = int(0); if (k < 1 || k > 999) fail('Argument ERROR'); return new LList(Array.from({ length: k }, () => R(ran10(), null, true))); }
     case 'seq': {
       argc(5);
       if (A[1].k !== 'var') fail('Syntax ERROR');
@@ -736,7 +781,7 @@ function evCall(n) {
     }
     case 'l2m': {
       argc(1, 26);
-      const ls = A.map((_, i) => needList(val(i)));
+      const ls = A.map((_, i) => needList(listNo(val(i))));
       if (ls.some((l) => l.length !== ls[0].length)) fail('Dimension ERROR');
       return new Mat(ls[0].map((_, r) => ls.map((l) => l[r])));
     }
@@ -748,8 +793,14 @@ function evCall(n) {
     }
     case 'Pz': argc(1); return RF(r15(normCdf(fl(0))), false, true);
     case 'Qz': argc(1); return RF(r15(Math.abs(normCdf(fl(0)) - 0.5)), false, true);
+    case 'tz': {                     // t(x) = (x − x̄)/σx по последнему расчёту 1-VAR
+      argc(1);
+      const q = typeof statLast !== 'undefined' && statLast.one;
+      if (!q || !(q.sdP > 0)) fail('Ma ERROR');
+      return RF(r15((fl(0) - q.mean) / q.sdP), false, true);
+    }
     case 'Rz': argc(1); return RF(r15(1 - normCdf(fl(0))), false, true);
-    case 'normpd': { argc(1, 3); const sd = A.length > 1 ? fl(1) : 1, mu = A.length > 2 ? fl(2) : 0; if (sd <= 0) fail('Ma ERROR'); return RF(r15(normPdf((fl(0) - mu) / sd) / sd), false, true); }
+    case 'normpd': { argc(1, 3); const sd = A.length > 1 ? fl(1) : 1, mu = A.length > 2 ? fl(2) : 0; if (sd <= 0) fail('Ma ERROR'); const one = (x) => RF(r15(normPdf((needNum(x).v - mu) / sd) / sd), false, true), x = val(0); return isL(x) ? new LList(x.a.map(one)) : one(x); }
     case 'normcd': {
       argc(2, 4);
       const sd = A.length > 2 ? fl(2) : 1, mu = A.length > 3 ? fl(3) : 0;
@@ -767,7 +818,7 @@ function evCall(n) {
     case 'poicd': argc(2, 3); return A.length === 2 ? RF(poisCd(0, int(0), fl(1)), false, true) : RF(poisCd(int(0), int(1), fl(2)), false, true);
     case 'ddx': argc(2); return RF(r15(nDeriv(fnOf(A[0]), fl(1))), true, false);
     case 'd2dx': argc(2); return RF(nDeriv2(fnOf(A[0]), fl(1)), true, false);
-    case 'int': { argc(3, 4); const a = fl(1), b = fl(2); return RF(Number(nInt(fnOf(A[0]), a, b).toPrecision(12)), true, false); }
+    case 'int': { argc(3, 4); const a = fl(1), b = fl(2); const v = Number(nInt(fnOf(A[0]), a, b).toPrecision(12)), q = ratApprox(v, 6e-12, 8); return q ? R(exVal(q), q, false) : RF(v, true, false); }
     case 'sigma': {
       argc(4, 5);
       if (A[1].k !== 'var') fail('Syntax ERROR');
@@ -791,6 +842,7 @@ function evCall(n) {
       argc(3, 4);
       const g = fnOf(A[0]), a = fl(1), b = fl(2), kind = f === 'fmax' ? 1 : -1;
       if (!(a < b)) fail('Ma ERROR');
+      if (A.length > 3) { const n = int(3); if (n < 1 || n > 9) fail('Ma ERROR'); }
       // кандидаты: внутренние экстремумы и концы отрезка
       const cand = [...scanExtrema(g, a, b, kind, 400), a, b].filter((x) => Number.isFinite(g(x)));
       if (!cand.length) fail('Ma ERROR');
@@ -801,7 +853,7 @@ function evCall(n) {
       argc(2, 4);
       const g = fnOf(eqAst(A[0]));
       const x = A.length >= 4 ? nSolve(g, fl(1), fl(2), fl(3)) : nSolve(g, fl(1));
-      if (!Number.isFinite(x)) fail('Not Found');
+      if (!Number.isFinite(x)) fail(CANT_SOLVE);
       return RF(x, true, false);
     }
     case 'solven': {
@@ -811,7 +863,7 @@ function evCall(n) {
       const g = fnOf(eqAst(A[0]), name);
       const lo = A.length > k ? fl(k) : -100, hi = A.length > k + 1 ? fl(k + 1) : 100;
       const rs = scanRoots(g, lo, hi, 8000).slice(0, 10);
-      if (!rs.length) fail('Not Found');
+      if (!rs.length) fail('No Solution');
       return new LList(rs.map((x) => RF(x, true, false)));
     }
     default: return fail('Syntax ERROR');
@@ -848,6 +900,7 @@ function compileAst(n) {
         }
       }
     }
+    case 'dms': { const q = n.q.map(compileAst); return () => q.reduce((s, g, k) => s + g() / 60 ** k, 0); }
     case 'yfn': {
       const k = n.n, arg = n.arg ? compileAst(n.arg) : null, ix = VIX.X;
       let depth = 0;
