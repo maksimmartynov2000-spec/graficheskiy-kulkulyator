@@ -74,9 +74,9 @@ function statLsq(A, y) {
 function statXY(xs, ys, fs) {
   if (!xs.length || xs.length !== ys.length || (fs && fs.length !== xs.length)) fail('Dimension ERROR');
   const ws = fs ? fs.slice() : xs.map(() => 1);
-  if (ws.some((w) => !(w >= 0))) fail('Ma ERROR');
+  if (ws.some((w) => !(w >= 0))) fail('Out of Domain');
   const n = statSum(ws, (w) => w);
-  if (!(n > 0)) fail('Ma ERROR');
+  if (!(n > 0)) fail('Not Enough Elements');
   return { xs, ys, ws, n };
 }
 
@@ -317,12 +317,12 @@ function statReg(kind, xs0, ys0, fs) {
 // Одна переменная: mode — как считать квартили ('Std' | 'OnData')
 function stat1(xs, fs, mode) {
   if (!xs.length || (fs && fs.length !== xs.length)) fail('Dimension ERROR');
-  if (fs && fs.some((f) => !(f >= 0))) fail('Ma ERROR');
+  if (fs && fs.some((f) => !(f >= 0))) fail('Out of Domain');
   const map = new Map();               // значение → частота
   xs.forEach((x, i) => { const f = fs ? fs[i] : 1; if (f > 0) map.set(x, (map.get(x) || 0) + f); });
   const pr = [...map.entries()].sort((a, b) => a[0] - b[0]);
   const n = statSum(pr, (p) => p[1]);
-  if (!(n > 0)) fail('Ma ERROR');
+  if (!(n > 0)) fail('Not Enough Elements');
   const sum = statSum(pr, (p) => p[0] * p[1]), sum2 = statSum(pr, (p) => p[0] * p[0] * p[1]), mean = sum / n;
   const dev = statSum(pr, (p) => p[1] * (p[0] - mean) ** 2);
   const last = pr[pr.length - 1][0];
@@ -513,7 +513,7 @@ function statReport(title, rows, menu, onExit) {
 // ────────── режим ──────────
 
 const SG_TYPES = ['Scatter', 'xyLine', 'NPPlot', 'Pie', 'Hist', 'MedBox', 'Bar', 'N-Dist', 'Broken'];   // NPPlot, Pie, N-Dist — в 81-stat2.js
-const SG_MARKS = ['□', '×', '•'];
+const SG_MARKS = ['□', '×', '■'];
 const SG_TWO = (t) => t === 'Scatter' || t === 'xyLine';      // диаграммы двух переменных
 const newStatGraph = (i) => ({ on: i === 0, type: 'Scatter', x: 1, y: 2, f: 0, mark: 0, disp: '%', color: ['Blue', 'Red', 'Green'][i] });
 const ST_X0 = 42, ST_CW = 85.5;        // редактор списков: ширина левой колонки и столбца
@@ -534,7 +534,7 @@ const statApp = {
     this.base = new FMenu(this.listMenu());
     this.menu = this.base;
     this.scr = 'list';
-    this.field = null;
+    this.field = null; this.name = false; this.ned = null; this.nmenu = null;
     this.fix();
   },
   setup() { return ['statWind', 'graphFunc', 'angle', 'coord', 'grid', 'axes', 'label', 'disp', 'q1q3']; },
@@ -545,7 +545,7 @@ const statApp = {
   // Список номер n числами; пустой — ошибка
   nums(n) {
     const a = mem.lists[n - 1];
-    if (!a || !a.length) fail('Dimension ERROR');
+    if (!a || !a.length) fail('No Data');
     return a.map((x) => x.v);
   },
   freq(f, len) {
@@ -596,7 +596,7 @@ const statApp = {
     return [
       mi('X', [mi('ax+b', () => run('lin')), mi('a+bx', () => run('lin2'))]),
       mi('Med', () => run('med')), mi('X' + G.SQ, () => run('quad')), mi('X^3', () => run('cubic')), mi('X^4', () => run('quart')),
-      mi('Log', () => run('log')), mi('Exp', [mi('ae^bx', () => run('exp')), mi('ab^x', () => run('abx'))]),
+      mi('Log', () => run('log')), mi('EXP', [mi('ae^bx', () => run('exp')), mi('ab^x', () => run('abx'))]),
       mi('Power', () => run('pow')), mi('Sin', () => run('sin')), mi('Logistic', () => run('logistic'))
     ];
   },
@@ -625,7 +625,7 @@ const statApp = {
     statAsk(['How Many Lists?:'], 1, 6, (h) => {
       const picks = [];
       const next = () => {
-        if (picks.length < h) { statAsk([picks.length ? 'Select Second List' : 'Select List', 'List No:'], 1, 26, (n) => { picks.push(n); next(); }); return; }
+        if (picks.length < h) { statAsk([h < 2 ? 'Select List' : ['Select Base List', 'Select Second List', 'Select Third List', 'Select Fourth List', 'Select Fifth List', 'Select Sixth List'][picks.length], 'List No:'], 1, 26, (n) => { if (picks.includes(n)) fail('Dimension ERROR'); picks.push(n); next(); }); return; }
         const ls = picks.map((n) => mem.lists[n - 1] || []);
         if (!ls[0].length || ls.some((l) => l.length !== ls[0].length)) fail('Dimension ERROR');
         const ord = ls[0].map((_, i) => i).sort((p, q) => dir * (ls[0][p].v - ls[0][q].v) || p - q);
@@ -643,6 +643,7 @@ const statApp = {
       else this.field.key(k, (x) => this.store(x), () => { this.field = null; });
       return;
     }
+    if (this.name) { this.nameKey(k); this.fix(); return; }
     if (st2SubKey(this, k)) { this.fix(); return; }
     const f = fIndex(k);
     if (f >= 0) {
@@ -663,7 +664,42 @@ const statApp = {
     }
     this.fix();
   },
+  // ---------- имя списка: формула для всего списка ({6,7,8} или List 1+List 2) ----------
+  nameKey(k) {
+    const ed = this.ned, f = fIndex(k);
+    if (f >= 0) {
+      if (k.shift) return;
+      const it = (this.nmenu || this.menu).press(f);
+      if (it && it.ins !== undefined) { if (!ed) this.ned = new MathEd(false); edInsert(this.ned, it.ins); } else if (it && it.fn && !ed) it.fn();
+      return;
+    }
+    if (k.id === 'OPTN') { this.nmenu = new FMenu(OPTN_RUN.slice(0, 1)); if (!ed) this.ned = new MathEd(false); return; }
+    if (ed) {
+      if (k.id === 'EXE') {
+        let v;
+        try { v = evalTokens(ed.tokens()); } catch (e) { if (e instanceof CalcError) edToError(ed, e); throw e; }
+        if (!isL(v)) fail('Syntax ERROR');
+        if (v.a.some(isCx)) fail('Complex Number In List');
+        mem.lists[this.col] = v.a.slice(0, 999);
+        this.ned = null; this.nmenu = null;
+      } else if (k.id === 'EXIT') { if (this.nmenu && !this.nmenu.back()) this.nmenu = null; else if (!this.nmenu) this.ned = null; }
+      else if (k.id === 'AC') { this.ned = null; this.nmenu = null; }
+      else if (!edNav(ed, k)) typeKey(ed, k);
+      return;
+    }
+    if (!k.shift && !k.alpha) {
+      if (k.id === 'LEFT') { this.col--; return; }
+      if (k.id === 'RIGHT') { this.col++; return; }
+      if (k.id === 'DOWN' || k.id === 'EXE') { this.name = false; this.sub = true; return; }
+      if (k.id === 'UP' || k.id === 'DEL') return;
+      if (k.id === 'EXIT') { this.menu.back(); return; }
+    }
+    const q = new MathEd(false);
+    if (typeKey(q, k)) this.ned = q;
+  },
+
   tap(x, y) {
+    if (this.name) { if (this.ned) return; this.name = false; }
     if (st2SubTap(this, x, y)) return;
     if (this.scr !== 'list' || this.field || y < 72 || y >= 168 || x < ST_X0) return;
     this.col = this.left + Math.min(3, Math.floor((x - ST_X0) / ST_CW));
@@ -672,7 +708,7 @@ const statApp = {
   },
 
   drawList() {
-    statusBar(stdTags());
+    statusBar(stdTags().slice(1));      // в Statistics на приборе нет значка Math
     this.fix();
     for (let r = 0; r < 6; r++) lcd.line(0, 47.5 + r * 24, LW, 47.5 + r * 24, '#555', 1);
     for (let c = 0; c < 4; c++) lcd.line(Math.round(ST_X0 + c * ST_CW) + 0.5, 24, Math.round(ST_X0 + c * ST_CW) + 0.5, 168, '#555', 1);
@@ -680,20 +716,23 @@ const statApp = {
     for (let r = 0; r < 4; r++) lcd.mini(ST_X0 - 5, 76 + r * 24, String(this.top + r + 1), { px: 15, align: 'r', max: ST_X0 - 8 });
     for (let c = 0; c < 4; c++) {
       const li = this.left + c, x = Math.round(ST_X0 + c * ST_CW), a = mem.lists[li] || [];
-      lcd.mini(x + ST_CW / 2, 28, 'List ' + (li + 1), { px: 15, align: 'c' });
+      const top = this.name && li === this.col;
+      if (top) lcd.rect(x + 1, 24, ST_CW - 1, 23, HILITE);
+      lcd.mini(x + ST_CW / 2, 28, 'List ' + (li + 1), { px: 15, align: 'c', color: top ? '#fff' : '#000' });
       st2SubDraw(this, li, x);
       for (let r = 0; r < 4; r++) {
-        const i = this.top + r, y = 72 + r * 24, on = li === this.col && i === this.row && !this.sub;
+        const i = this.top + r, y = 72 + r * 24, on = li === this.col && i === this.row && !this.sub && !this.name;
         if (on) lcd.rect(x + 1, y, ST_CW - 1, 23, HILITE);
         if (i < a.length) lcd.mini(x + ST_CW - 5, y + 4, fmtFit(a[i].v, 8), { px: 15, align: 'r', max: ST_CW - 9, color: on ? '#fff' : '#000' });
       }
     }
-    if (this.field) this.field.draw(2, 180, LW - 4);
+    if (this.ned) drawEd(this.ned, 2, 180, LW - 4);
+    else if (this.field) this.field.draw(2, 180, LW - 4);
     else {
       const a = this.list(this.col);
-      if (this.row < a.length && !this.sub) { const s = fmtNum(a[this.row].v); lcd.text(LW - 4 - [...s].length * 18, 168, s); }
+      if (this.row < a.length && !this.sub && !this.name) { const s = fmtNum(a[this.row].v); lcd.text(LW - 4 - [...s].length * 18, 168, s); }
     }
-    lcd.fmenu(this.menu.labels());
+    lcd.fmenu((this.nmenu || this.menu).labels());
   },
   draw() {
     if (this.scr === 'graph') this.drawGraph(); else this.drawList();
@@ -703,7 +742,7 @@ const statApp = {
   pickList(set) { statAsk(['Select List', 'List No:'], 1, 26, set); },
   graphSet() {
     let cur = 0;
-    const types = [...SG_TYPES.slice(0, 4), null, ...SG_TYPES.slice(4, 8), null, SG_TYPES[8]];
+    const types = [...SG_TYPES.slice(0, 4), null, ...SG_TYPES.slice(4)];
     statForm({
       rows: () => {
         const g = this.sg[cur];
@@ -756,40 +795,68 @@ const statApp = {
   },
 
   // ---------- расчёты ----------
-  show1(xs, fs) {
+  // back — вернуться к диаграмме (F6 DRAW), если расчёт вызван с неё
+  show1(xs, fs, back) {
     const s = stat1(xs, fs, S.q1q3);
     statReport('1-Variable', [
       [G.XBAR, s.mean], ['Σx', s.sum], ['Σx' + G.SQ, s.sum2], ['σx', s.sdP], ['sx', s.sdS], ['n', s.n],
-      ['minX', s.min], ['Q1', s.q1], ['Med', s.med], ['Q3', s.q3], ['maxX', s.max], ['Mod', s.mode], ['Mod:n', s.modeN], ['Mod:F', s.modeF]
-    ]);
+      ['minX', s.min], ['Q1', s.q1], ['Med', s.med], ['Q3', s.q3], ['maxX', s.max], ...(s.modes && s.modes.length ? s.modes : [s.mode]).map((m) => ['Mod', m]), ['Mod:n', s.modeN], ['Mod:F', s.modeF]
+    ], back ? this.drawMenu() : null);
   },
-  show2() {
-    const xs = this.nums(this.cs.x2), ys = this.nums(this.cs.y2);
+  drawMenu() { return [null, null, null, null, null, { l: 'DRAW', fn: () => popModal() }]; },
+  show2(g) {
+    const xs = g ? g.xs : this.nums(this.cs.x2), ys = g ? g.ys : this.nums(this.cs.y2);
     if (xs.length !== ys.length) fail('Dimension ERROR');
-    const s = stat2(xs, ys, this.freq(this.cs.f2, xs.length));
+    const s = stat2(xs, ys, g ? g.fs : this.freq(this.cs.f2, xs.length));
     statReport('2-Variable', [
       [G.XBAR, s.meanX], ['Σx', s.sumX], ['Σx' + G.SQ, s.sumX2], ['σx', s.sdPX], ['sx', s.sdSX], ['n', s.n],
       [G.YBAR, s.meanY], ['Σy', s.sumY], ['Σy' + G.SQ, s.sumY2], ['σy', s.sdPY], ['sy', s.sdSY], ['Σxy', s.sumXY],
       ['minX', s.minX], ['maxX', s.maxX], ['minY', s.minY], ['maxY', s.maxY]
-    ]);
+    ], g ? this.drawMenu() : null);
   },
   // Регрессия и экран результата. graph — диаграмма, поверх которой можно нарисовать линию (или null)
   regShow(kind, xs, ys, fs, graph) {
     const q = statReg(kind, xs, ys, fs);
     const copy = () => {
-      const i = mem.fn.findIndex((fn) => !fn.row.length && !fn.row2.length);
-      if (i < 0) fail('Memory ERROR');
+      // список Y1…Y20: ▲▼ — строка, EXE — записать и вернуться к результату. Начинаем со свободной строки
       const toks = S.angle !== 'Rad' && q.toksAny ? q.toksAny : q.toks;
-      Object.assign(mem.fn[i], { type: 'Y=', row: toks.slice(), row2: [], math: false, sel: true, style: 'Normal' });
-      fnTouch();
-      infoBox(['Formula copied', 'to Y' + (i + 1), '', 'Press:[EXIT]']);
+      const free = mem.fn.findIndex((fn) => !fn.row.length && !fn.row2.length);
+      pushModal({
+        sel: Math.max(0, free), top: 0,
+        key(k) {
+          if (k.id === 'UP') this.sel = Math.max(0, this.sel - 1);
+          else if (k.id === 'DOWN') this.sel = Math.min(19, this.sel + 1);
+          else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+          else if (k.id === 'EXE') {
+            Object.assign(mem.fn[this.sel], { type: 'Y=', row: toks.slice(), row2: [], math: false, sel: true, style: 'Normal' });
+            fnTouch();
+            popModal();
+          }
+        },
+        draw() {
+          this.top = Math.max(Math.min(this.top, this.sel), this.sel - 5);
+          lcd.rect(0, 23, LW, LH - 23, '#fff');
+          lcd.text(0, 24, 'Graph Func   :' + S.funcType);
+          for (let r = 0; r < 6; r++) {
+            const i = this.top + r, fn = mem.fn[i], y = 48 + r * 24, on = i === this.sel, own = COLORS[fn.color], ink = on ? '#fff' : own;
+            if (on) lcd.rect(0, y, LW, 24, own);
+            const head = fnLabel(i, fn.type, 0) + (fn.row.length ? fnRel(fn.type) : ':');
+            lcd.text(0, y, head, { color: ink });
+            if (!fn.row.length) continue;
+            const lay = layRow(fn.row, fn.math !== false ? 1 : 0, fn.math !== false, false);
+            lcd.clip(head.length * 18, y, LW - head.length * 18, 24);
+            drawLay(lay, head.length * 18, y + 12, ink);
+            lcd.unclip();
+          }
+        }
+      });
     };
     const draw = () => {
       popModal();
       this.gr.regs.push({ f: q.f, color: graph.cfg.color === 'Red' ? 'Blue' : 'Red' });
-      this.gr.menu.reset();
+      if (kind === 'sin') { S.angle = 'Rad'; fnTouch(); }       // график синуса включает радианы
     };
-    statReport(q.title, [...q.rows, [q.formula]], [null, null, null, null, { l: 'COPY', fn: copy }, graph ? { l: 'DRAW', fn: draw } : null]);
+    statReport(q.title, [...q.rows, [q.formula]], graph ? [null, null, null, null, { l: 'COPY', fn: copy }, { l: 'DRAW', fn: draw }] : [null, null, null, null, null, { l: 'COPY', fn: copy }]);
   },
 
   // ---------- распределения ----------
@@ -864,6 +931,8 @@ const statApp = {
     let k = 0;
     const next = () => {
       if (k >= ids.length) {
+        // столбчатая и круговая диаграммы с другими не рисуются
+        if (gs.some((g) => (g.kind === 'bar' || g.kind === 'pie') && gs.some((q) => q.kind !== g.kind))) fail('Condition ERROR');
         this.gr = { gs: st2PieOnly(gs), regs: [], st: 'view', tr: null, menu: null };
         this.gr.menu = new FMenu(this.graphMenu());
         this.scr = 'graph';
@@ -876,18 +945,35 @@ const statApp = {
       if (g.kind !== 'hist' && g.kind !== 'broken') { gs.push(g); next(); return; }
       const used = g.xs.filter((_, i) => !g.fs || g.fs[i] > 0);
       const iv = statBinsDefault(used.length ? used : g.xs);
-      statForm({
-        title: 'Set Interval', col: 6, indent: true,
-        rows: () => [
-          { label: 'Start', value: fmtFit(iv.start, 12), num: (v) => { iv.start = v; } },
-          { label: 'Width', value: fmtFit(iv.width, 12), num: (v) => { if (!(v > 0)) fail('Ma ERROR'); iv.width = v; } }
-        ],
-        onDone: () => {
-          g.bins = statBins(g.xs, g.fs, iv.start, iv.width);
-          g.start = iv.start; g.width = iv.width;
-          popModal();
-          gs.push(g);
-          next();
+      // окно поверх списка: Start, Width; EXE без ввода строит диаграмму
+      pushModal({
+        lock: true, sel: 0, field: null,
+        key(k) {
+          if (this.field) {
+            this.field.key(k, (x) => {
+              if (this.sel === 0) iv.start = x.v; else { if (!(x.v > 0)) fail('Ma ERROR'); iv.width = x.v; }
+              this.field = null; this.sel = 1;
+            }, () => { this.field = null; });
+          } else if (k.id === 'UP' || k.id === 'DOWN') this.sel = 1 - this.sel;
+          else if (k.id === 'EXIT' || k.id === 'AC') popModal();
+          else if (k.id === 'EXE') {
+            g.bins = statBins(g.xs, g.fs, iv.start, iv.width);
+            g.start = iv.start; g.width = iv.width;
+            popModal();
+            gs.push(g);
+            next();
+          } else if (startsNumber(k)) { this.field = new NumField(); this.field.key(k); }
+        },
+        draw() {
+          lcd.rect(20, 50, 344, 124, '#fff'); lcd.frame(20, 50, 344, 124, '#0000a0', 3);
+          lcd.text(30, 60, 'Histogram Setting', { color: TITLE });
+          [['Start:', iv.start], ['Width:', iv.width]].forEach(([l, v], i) => {
+            const y = 88 + i * 26, on = i === this.sel;
+            lcd.text(30, y, l);
+            if (on && this.field) this.field.draw(140, y + 12, 214);
+            else lcd.text(140, y, fmtFit(v, 11), on ? { inv: true } : undefined);
+          });
+          lcd.text(30, 142, 'Draw:[EXE]');
         }
       });
     };
@@ -895,9 +981,9 @@ const statApp = {
   },
   graphMenu() {
     const two = this.gr.gs.find((g) => g.kind === 'xy');
-    if (two) return [mi('CALC', this.regMenu((kind) => this.regShow(kind, two.xs, two.ys, two.fs, two)))];
+    if (two) return [mi('CALC', [mi('2-VAR', () => this.show2(two)), ...this.regMenu((kind) => this.regShow(kind, two.xs, two.ys, two.fs, two))])];
     const one = this.gr.gs.find((g) => g.kind !== 'bar' && g.kind !== 'pie');
-    return one ? [mi('1-VAR', () => this.show1(one.xs, one.fs))] : [];
+    return one ? [mi('1-VAR', () => this.show1(one.xs, one.fs, true))] : [];
   },
   // Окно просмотра по данным
   autoWin() {
@@ -980,7 +1066,7 @@ const statApp = {
 
   drawGraph() {
     const s = this.gr, g = lcd.g;
-    statusBar(stdTags());
+    statusBar(stdTags().slice(1));
     lcd.clip(0, GA.top, LW, LH - GA.top);
     if (!s.gs.some((q) => q.kind === 'pie')) drawAxes();
     const boxes = s.gs.filter((q) => q.kind === 'box');
@@ -1000,7 +1086,7 @@ const statApp = {
           if (px < -5 || px > LW + 5 || py < GA.top - 5 || py > GA.bottom + 5) return;
           if (q.cfg.mark === 0) { g.lineWidth = 1.3; g.strokeRect(px - 2.5, py - 2.5, 5, 5); }
           else if (q.cfg.mark === 1) { g.lineWidth = 1.4; g.beginPath(); g.moveTo(px - 3, py - 3); g.lineTo(px + 3, py + 3); g.moveTo(px + 3, py - 3); g.lineTo(px - 3, py + 3); g.stroke(); }
-          else { g.beginPath(); g.arc(px, py, 1.8, 0, Math.PI * 2); g.fill(); }
+          else g.fillRect(px - 3, py - 3, 6, 6);
         });
       } else if (q.kind === 'hist') {
         q.bins.forEach((c, i) => {
@@ -1014,6 +1100,7 @@ const statApp = {
         q.bins.forEach((c, i) => g.lineTo(clampP(X2P(q.start + (i + 0.5) * q.width)), clampP(Y2P(c))));
         g.lineTo(clampP(X2P(q.start + (q.bins.length + 0.5) * q.width)), zeroY);
         g.stroke();
+        q.bins.forEach((c, i) => g.fillRect(clampP(X2P(q.start + (i + 0.5) * q.width)) - 2.5, clampP(Y2P(c)) - 2.5, 5, 5));
       } else if (q.kind === 'bar') {
         q.xs.forEach((v, i) => {
           const xa = clampP(X2P(i + 0.7)), xb = clampP(X2P(i + 1.3)), yt = clampP(Y2P(v));
@@ -1052,7 +1139,7 @@ const statApp = {
   reset() {
     this.sg = [newStatGraph(0), newStatGraph(1), newStatGraph(2)];
     this.cs = { x1: 1, f1: 0, x2: 1, y2: 2, f2: 0 };
-    Object.assign(this, { col: 0, row: 0, left: 0, top: 0, field: null, scr: 'list', gr: null });
+    Object.assign(this, { col: 0, row: 0, left: 0, top: 0, field: null, scr: 'list', gr: null, name: false, ned: null, nmenu: null });
     st2Reset();
   },
   save() { return { sg: this.sg, cs: this.cs, col: this.col, row: this.row }; },

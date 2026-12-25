@@ -294,7 +294,7 @@ if (process.argv.includes('web')) {
     await has('1-Variable', 'N-Dist: 1-VAR');
     await b.keys('EXIT EXIT');
     // подпись списка в строке SUB
-    await b.keys('LEFT LEFT UP UP UP UP UP UP UP ALPHA XTT ALPHA LOG 1 EXE');
+    await b.keys('LEFT LEFT UP UP UP UP UP UP UP DOWN ALPHA XTT ALPHA LOG 1 EXE');
     w.eq(await ev(() => window.__calc.mem.listSub[0]), 'AB1', 'подпись списка записана');
     await has('AB1', 'подпись видна в редакторе');
     await b.keys('RIGHT ALPHA LN EXE DOWN');

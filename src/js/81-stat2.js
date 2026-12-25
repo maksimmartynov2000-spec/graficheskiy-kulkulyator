@@ -431,7 +431,7 @@ const st2Defaults = () => ({
   invb: { area: 0, n: 0, p: 0 }, invp: { area: 0, mu: 0 },
   z1: { data: 'Variable', alt: '≠', mu0: 0, s: 1, m: 0, n: 0, l: 1, f: 0 },
   z2: { data: 'Variable', alt: '≠', s1: 1, s2: 1, m1: 0, n1: 0, m2: 0, n2: 0, l1: 1, l2: 2, f1: 0, f2: 0 },
-  zp1: { alt: '≠', p0: 0.5, x: 0, n: 0 },
+  zp1: { alt: '≠', p0: 0, x: 0, n: 0 },
   zp2: { alt: '≠', x1: 0, n1: 0, x2: 0, n2: 0 },
   t1: { data: 'Variable', alt: '≠', mu0: 0, m: 0, sx: 0, n: 0, l: 1, f: 0 },
   t2: { data: 'Variable', alt: '≠', m1: 0, sx1: 0, n1: 0, m2: 0, sx2: 0, n2: 0, pooled: 'Off', l1: 1, l2: 2, f1: 0, f2: 0 },
@@ -514,7 +514,7 @@ const st2Mat = (name) => {
 };
 const ST2_XB = G.XBAR, ST2_CHI2 = 'χ' + G.SQ;
 
-// ────────── DIST: t, χ², F, GEO, H.GEO, InvB, InvP ──────────
+// ────────── DIST: t, χ², F, GEO, HYPRGEO, InvB, InvP ──────────
 function st2Dist(app, id) {
   const d = st2P[id], r = st2Rows(app, d);
   const data = r.fixed('Data', 'Variable');
@@ -555,7 +555,7 @@ function st2DistMenu(app) {
     mi('BINOMIAL', [mi('Bpd', old('bpd')), mi('Bcd', old('bcd')), mi('InvB', neu('invb'))]),
     mi('POISSON', [mi('Ppd', old('ppd')), mi('Pcd', old('pcd')), mi('InvP', neu('invp'))]),
     mi('GEO', [mi('Gpd', neu('gpd')), mi('Gcd', neu('gcd')), mi('InvG', neu('invg'))]),
-    mi('H.GEO', [mi('Hpd', neu('hpd')), mi('Hcd', neu('hcd')), mi('InvH', neu('invh'))])
+    mi('HYPRGEO', [mi('Hpd', neu('hpd')), mi('Hcd', neu('hcd')), mi('InvH', neu('invh'))])
   ];
 }
 
@@ -673,7 +673,7 @@ function st2TestMenu(app) {
 function st2Intr(app, id) {
   const d = st2P[id], r = st2Rows(app, d);
   const cl = () => r.num('C-Level', 'c', (v) => v > 0 && v < 100);
-  const LR = (q) => [['Left', q.lo], ['Right', q.hi]];
+  const LR = (q) => [['Lower', q.lo], ['Upper', q.hi]];
   switch (id) {
     case 'zi1':
       st2Form('1-Sample ZInterval', () => [r.data(), cl(), r.num('σ', 's', ST2_POS), ...st2SrcRows(r, d, false, false)], () => {
@@ -776,7 +776,7 @@ function st2Draw(q) {
       if (px < -5 || px > LW + 5 || py < GA.top - 5 || py > GA.bottom + 5) return;
       if (q.cfg.mark === 0) { g.lineWidth = 1.3; g.strokeRect(px - 2.5, py - 2.5, 5, 5); }
       else if (q.cfg.mark === 1) { g.lineWidth = 1.4; g.beginPath(); g.moveTo(px - 3, py - 3); g.lineTo(px + 3, py + 3); g.moveTo(px + 3, py - 3); g.lineTo(px - 3, py + 3); g.stroke(); }
-      else { g.beginPath(); g.arc(px, py, 1.8, 0, Math.PI * 2); g.fill(); }
+      else g.fillRect(px - 3, py - 3, 6, 6);
     });
     return true;
   }
@@ -828,6 +828,7 @@ function st2SubKey(app, k) {
     return false;
   }
   const ed = app.subEd;
+  if (!ed && k.id === 'UP' && !k.shift && !k.alpha) { app.sub = false; app.name = true; return true; }
   if (ed) {                             // идёт ввод подписи
     if (k.id === 'EXE') { mem.listSub[app.col] = ed.join('').trim(); app.subEd = null; }
     else if (k.id === 'EXIT' || k.id === 'AC') app.subEd = null;

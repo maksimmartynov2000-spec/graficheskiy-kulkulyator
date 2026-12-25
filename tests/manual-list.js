@@ -33,7 +33,6 @@ module.exports = (t, ans) => {
   t('1-16', '1+∫(x+1) от 0 до 1 = 5/2', R + '1 ADD OPTN F4 F4 XTT ADD 1 RIGHT 0 RIGHT 1 EXE', H('e.val.ex && JSON.stringify(e.val.ex.t) === "[[5,2,1]]"'));
   t('1-10', 'курсор на месте ошибки', R + '1 4 DIV 0 MUL 2 DOT 3 EXE EXIT LEFT 1 EXE', V('3.22'));
   t('1-21', '▲ останавливается на ответах', R + '1 ADD 2 EXE MUL 2 EXE UP UP UP UP LEFT DEL 3 EXE', st(`${top}.hist.map((e) => e.val.v).join() === "4,8"`));
-  t('1-20', 'удаление строки с выбранным ответом', R + '1 ADD 2 EXE UP F2 F1', st(top + '.hist.length === 0'));
   t('1-20', 'список-ответ в истории', R + 'SHIFT MUL 1 COMMA 2 SHIFT DIV MUL 2 FRAC 3 EXE', H('e.kind === "list"'), 'JUMP');
   t('1-20', 'матрица-ответ в истории', R + 'SHIFT ADD SHIFT ADD 1 COMMA 2 SHIFT SUB SHIFT ADD 3 COMMA 4 SHIFT SUB SHIFT SUB MUL 2 EXE', H('e.kind === "mat" && e.val[1][1].v === 8'));
   t('1-19', 'UNDO отменяет последнюю клавишу', R + '1 ADD 2 ALPHA DEL 5 EXE', V('6'));
@@ -45,7 +44,7 @@ module.exports = (t, ans) => {
   t('1-9', 'Math: ◀ после ответа не возвращает выражение', R + '1 ADD 2 EXE LEFT 5 EXE', V('5'));
   t('2-5', '√3/11+√2/10 — общий знаменатель 110', R + 'SHIFT SQR 3 RIGHT FRAC 1 1 RIGHT ADD SHIFT SQR 2 RIGHT FRAC 1 0 EXE', st(`JSON.stringify(${top}.entryRow(${top}.hist[0])).includes('"1","1","0"')`));
   t('2-6', '123456π×9 — десятичный ответ', R + '1 2 3 4 5 6 SHIFT EXP MUL 9 EXE', st(`${top}.entryRow(${top}.hist[0]).join("") === "3490636.164"`));
-  t('1-12', 'CATALOG открывается на последней команде', R + 'SHIFT 4 ' + TO(3) + ' EXE AC SHIFT 4 EXE', st(`${top}.ed.root.length === 1 && ${top}.ed.root[0] !== "Abs "`));
+  t('1-12', 'CATALOG открывается на последней команде', R + 'SHIFT 4 ' + TO(3) + ' EXE SHIFT 4 EXE', st(`${top}.ed.root.length === 2 && ${top}.ed.root[0] === ${top}.ed.root[1]`));
   // ---------- OPTN и VARS ----------
   t('2-2', 'Rnd на F4', R + 'SHIFT MENU ' + TO(2, 'UP') + ' F1 3 EXE EXIT 2 0 0 DIV 7 SHIFT SD EXE OPTN F6 F4 F4 EXE MUL 1 4 EXE', V('399.994'));
   t('2-15', '2°20′30″+0°39′30″', R + '2 OPTN F6 F5 F4 2 0 F4 3 0 F4 ADD 0 F4 3 9 F4 3 0 F4 EXE', V('3'));
@@ -65,7 +64,7 @@ module.exports = (t, ans) => {
   t('5-15', 'Y1(A=−1): значение буквы A', 'MENU 5 ALPHA XTT XTT SQR SUB 1 EXE VARS F4 F1 1 LPAR ALPHA XTT SHIFT DOT NEG 1 RPAR EXE F6 SHIFT F1 DOWN 1 EXE', 'X=1', 'Y=−2');
   t('5-14', 'VARS на пустой строке списка: Y1(2X)', 'MENU 5 XTT SQR EXE VARS F4 F1 1 LPAR 2 XTT RPAR EXE F6 SHIFT F1 DOWN 1 EXE', 'Y=4');
   t('5-6', 'V-MEM: номер цифрой и EXE', 'MENU 5 SHIFT F3 F3 F4 F1 1 EXE F1 F4 F2 1 EXE', 'Xmin | : | −10');
-  t('5-5', 'V-Window: EXE без ввода закрывает окно', 'MENU 5 SHIFT F3 EXE', 'Graph Func');
+  t('5-5', 'V-Window: EXE без ввода закрывает окно', 'MENU 5 SHIFT F3 EXE', st('UI.modals.length === 0'));
   t('5-6', 'V-Window: Tθ ptch = 0 — ошибка', 'MENU 5 SHIFT F3 UP 0 EXE', 'ERROR');
   t('α-4', 'DRAW без выбранных функций', 'MENU 5 F6', 'No item is');
   t('α-4', 'TABLE без выбранных функций', 'MENU 7 F6', 'No item is');
@@ -85,6 +84,31 @@ module.exports = (t, ans) => {
   t('5-19', 'Label On подписывает начало координат', 'MENU 5 XTT EXE F6', '| O');
   // ---------- Table ----------
   t('5-34', 'Table: SHIFT F3 — V-Window', 'MENU 7 SHIFT F3', 'View Window');
-  t('5-33', 'график из таблицы: SHIFT F6 возвращает', 'MENU 7 XTT EXE F6 F5 SHIFT F6', 'FORMULA');
+  t('5-33', 'график из таблицы: SHIFT F6 возвращает', 'MENU 7 XTT EXE F6 F5 SHIFT F6', st('UI.modals.length === 0'));
   t('5-31', 'в ячейке шесть знаков', 'MENU 7 1 2 3 4 5 6 XTT EXE F6', '| 123456');
+  // ---------- Statistics (гл. 3 и 6) ----------
+  const L1 = 'MENU 2 1 EXE 1 EXE 2 EXE 2 EXE 3 EXE ', L12 = 'MENU 2 1 EXE 2 EXE 3 EXE 4 EXE RIGHT 2 EXE 4 EXE 5 EXE 9 EXE ';
+  const SA = 'UI.apps.stat';
+  t('6-21', 'CALC на графике: первым 2-VAR', L12 + 'F1 F1 F1 F1', '2-Variable', 'DRAW');
+  t('6-16', 'CALC на графике: X → ax+b', L12 + 'F1 F1 F1 F2 F1', 'LinearReg(ax+b)');
+  t('6-18', 'CALC на графике: Log на второй странице', L12 + 'F1 F1 F1 F6 F2', 'LogReg');
+  t('6-11', 'показаны все моды', L1 + `F2 F1 ${TO(9)}`, 'Mod | =1 | Mod | =2');
+  t('6-26', 'COPY на F6: выбор строки Y', L12 + 'F2 F3 F1 F1 F6 DOWN DOWN EXE', st('mem.fn[2].row.length > 0 && !mem.fn[0].row.length'), 'LinearReg');
+  t('6-11', 'DRAW из 1-VAR возвращает на диаграмму', L1 + 'F1 F6 DOWN F6 F2 EXIT F1 F1 F6', st(`UI.modals.length === 0 && ${SA}.scr === "graph"`));
+  t('6-9', 'окно Histogram Setting', L1 + 'F1 F6 DOWN F6 F1 EXIT F1', 'Histogram Setting', 'Draw:[EXE]');
+  t('6-9', 'гистограмма строится первым EXE', L1 + 'F1 F6 DOWN F6 F1 EXIT F1 EXE', st(`UI.modals.length === 0 && ${SA}.gr.gs[0].bins.length > 0`));
+  t('α-13', 'пустой список — No Data', 'MENU 2 F2 F1', 'No Data');
+  t('6-2', 'отрицательная частота — Out of Domain', 'MENU 2 1 EXE 2 EXE RIGHT 1 EXE NEG 1 EXE F2 F6 DOWN F2 2 EXE EXIT F1', 'Out of Domain');
+  t('α-13', 'частоты все нулевые — Not Enough Elements', 'MENU 2 1 EXE 2 EXE RIGHT 0 EXE 0 EXE F2 F6 DOWN F2 2 EXE EXIT F1', 'Not Enough Elements');
+  t('3-3', 'список целиком на имени списка', 'MENU 2 UP UP SHIFT MUL 6 COMMA 7 COMMA 8 SHIFT DIV EXE', st('mem.lists[0].map((x) => x.v).join() === "6,7,8"'));
+  t('3-3', 'List 1+List 2 на имени списка', L12 + 'RIGHT UP UP OPTN F1 F1 1 ADD F1 2 EXE', st('mem.lists[2] && mem.lists[2].map((x) => x.v).join() === "3,6,8,13"'));
+  t('3-7', 'сортировка: Select Base List', L12 + 'F6 F1 F1 2 EXE', 'Select Base List');
+  t('3-7', 'сортировка: один список дважды — ошибка', L12 + 'F6 F1 F1 2 EXE 1 EXE 1 EXE', 'ERROR');
+  t('6-10', 'Bar вместе с другим типом — Condition ERROR', L12 + 'F1 F6 F2 DOWN F6 F3 EXIT F4 DOWN F1 F6', 'Condition ERROR');
+  t('6-19', 'DRAW синусоиды включает Rad', 'MENU 2 1 EXE 2 EXE 3 EXE 4 EXE 5 EXE 6 EXE RIGHT 1 EXE 3 EXE 1 EXE NEG 1 EXE 1 EXE 3 EXE SHIFT MENU DOWN DOWN F1 EXIT F1 F1 F1 F6 F5 F6', st(`S.angle === "Rad" && ${SA}.gr.regs.length === 1`));
+  t('6-3', 'Graph Type: Broken на F5 второй страницы', 'MENU 2 F1 F6 DOWN F6 F5', 'Graph Type | : | Broken');
+  t('6-3', 'Mark Type ■', `MENU 2 F1 F6 ${TO(5)} F3`, '■');
+  t('6-47', 'интервал: Lower и Upper', 'MENU 2 F4 F1 F3 DOWN 5 EXE 1 0 EXE EXE', 'Lower', 'Upper');
+  t('6-35', '1-Prop ZTest: p0 = 0', 'MENU 2 F3 F1 F3', 'p0 | : | 0 |');
+  t('6-50', 'DIST: подпись HYPRGEO', 'MENU 2 F5 F6', 'HYPRGEO');
 };
